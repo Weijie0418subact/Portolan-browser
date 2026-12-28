@@ -190,7 +190,46 @@
       justify-content: center;
       gap: 0;
     }
-    .tab.drag-over { box-shadow: inset 2.5px 0 0 var(--accent); }
+    .tab.drag-over-left { box-shadow: inset 3px 0 0 var(--accent); }
+    .tab.drag-over-right { box-shadow: inset -3px 0 0 var(--accent); }
+
+    /* 分頁列置底模式 */
+    body.tabs-bottom .tab-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: var(--tabs-bottom-offset, 26px);
+      align-items: flex-start;
+      padding: 0 8px 6px;
+      border-top: 1px solid var(--border-subtle);
+      -webkit-app-region: no-drag;
+      z-index: 20;
+    }
+    body.tabs-bottom.platform-win32 .tab-bar { padding-right: 8px; }
+    body.tabs-bottom.platform-darwin .tab-bar { padding-left: 8px; }
+    body.tabs-bottom .tabs-strip { align-items: flex-start; }
+    body.tabs-bottom .tab.active { border-radius: 0 0 10px 10px; }
+    body.tabs-bottom .tab.active::before,
+    body.tabs-bottom .tab.active::after { display: none; }
+    body.tabs-bottom .tab-search-btn,
+    body.tabs-bottom .new-tab-btn { margin-bottom: 0; margin-top: 3px; }
+    body.tabs-bottom .nav-bar { -webkit-app-region: drag; }
+    body.tabs-bottom.platform-win32 .nav-bar { padding-right: 142px; }
+    body.tabs-bottom.platform-darwin .nav-bar { padding-left: 78px; }
+    body.tabs-bottom .nav-bar button,
+    body.tabs-bottom .nav-bar .omnibox { -webkit-app-region: no-drag; }
+
+    /* 書籤列置底模式 */
+    body.bookmarks-bottom .bookmarks-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: var(--bm-bottom-offset, 26px);
+      border-bottom: none;
+      border-top: 1px solid var(--border-subtle);
+      padding: 3px 10px 0;
+      z-index: 19;
+    }
     .tab:not(.active)::before {
       content: "";
       position: absolute;
@@ -574,6 +613,8 @@
       box-shadow: 0 0 0 2px var(--accent);
       transform: scale(1.04);
     }
+    .bookmark-item.bm-drop-left { box-shadow: inset 3px 0 0 var(--accent); }
+    .bookmark-item.bm-drop-right { box-shadow: inset -3px 0 0 var(--accent); }
     .bm-overflow-btn {
       width: 26px;
       height: 26px;
@@ -1769,7 +1810,20 @@
       });
     }
 
-    // 拖曳文字／網址到分頁列 -> 自動開新分頁開啟或搜尋
+    // 拖曳文字／網址到分頁列 -> 自動開新分頁開啟或搜尋；拖曳分頁到分頁列空白處 -> 移至末尾
+    tabBarEl.addEventListener('dragover', (e) => {
+      if (draggingTabId !== null) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }
+    });
+    tabBarEl.addEventListener('drop', (e) => {
+      if (draggingTabId !== null && !e.target.closest('.tab')) {
+        e.preventDefault();
+        window.browserAPI.reorderTab(draggingTabId, null, true);
+        draggingTabId = null;
+      }
+    });
     bindExternalDropZone(tabBarEl, (text) => {
       window.browserAPI.newTab(text);
     });
@@ -1778,8 +1832,23 @@
       window.browserAPI.go(text);
       urlInput.blur();
     });
-    // 拖曳網址到書籤列 -> 直接加入書籤
+    // 拖曳書籤到書籤列空白處 -> 移至書籤列末尾；拖曳外部網址 -> 加入書籤
+    bookmarksBarEl.addEventListener('dragover', (e) => {
+      if (draggingBookmarkId !== null && !e.target.closest('.bookmark-item')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }
+    });
+    bookmarksBarEl.addEventListener('drop', (e) => {
+      if (draggingBookmarkId !== null && !e.target.closest('.bookmark-item')) {
+        e.preventDefault();
+        window.browserAPI.reorderBookmark(draggingBookmarkId, null, true);
+        draggingBookmarkId = null;
+        draggingBookmarkIsFolder = false;
+      }
+    });
     bindExternalDropZone(bookmarksBarEl, (text) => {
+      if (draggingBookmarkId !== null) return;
       if (/^https?:\/\//i.test(text)) {
         let title = text;
         try { title = new URL(text).hostname; } catch {}
@@ -2304,15 +2373,29 @@
         }
       }
 
+      const tabsAtBottom = state.tabBarPosition === 'bottom';
+      const bmAtBottom = state.bookmarksBarPosition === 'bottom';
+      document.body.classList.toggle('tabs-bottom', tabsAtBottom);
+      document.body.classList.toggle('bookmarks-bottom', bmAtBottom);
+
+      const statusH = state.showStatusBar ? 26 : 0;
+      const bmBottomH = state.showBookmarksBar && bmAtBottom ? 34 : 0;
+      const tabsBottomH = tabsAtBottom ? 40 : 0;
+
       const topBarHeight =
-        86 +
-        (state.showBookmarksBar ? 34 : 0) +
+        (tabsAtBottom ? 0 : 40) +
+        46 +
+        (state.showBookmarksBar && !bmAtBottom ? 34 : 0) +
         (isFindOpen ? 42 : 0) +
         (hasPerm ? 46 : 0) +
         (hasCws ? 44 : 0) +
         (hasUpdate ? 44 : 0);
+      const bottomBarHeight = statusH + bmBottomH + tabsBottomH;
+
       document.documentElement.style.setProperty('--top-bar-height', `${topBarHeight}px`);
-      document.documentElement.style.setProperty('--bottom-bar-height', state.showStatusBar ? '26px' : '0px');
+      document.documentElement.style.setProperty('--bottom-bar-height', `${bottomBarHeight}px`);
+      document.documentElement.style.setProperty('--tabs-bottom-offset', `${statusH}px`);
+      document.documentElement.style.setProperty('--bm-bottom-offset', `${statusH + tabsBottomH}px`);
 
       if (state.findState) {
         findCount.textContent = `${state.findState.activeMatch}/${state.findState.totalMatches}`;
@@ -2379,7 +2462,11 @@
           el.addEventListener('dragover', (e) => {
             if (draggingTabId !== null && draggingTabId !== tab.id) {
               e.preventDefault();
-              el.classList.add('drag-over');
+              e.dataTransfer.dropEffect = 'move';
+              const rect = el.getBoundingClientRect();
+              const after = e.clientX > rect.left + rect.width / 2;
+              el.classList.toggle('drag-over-left', !after);
+              el.classList.toggle('drag-over-right', after);
             } else if (hasExternalTextDrag(e)) {
               e.preventDefault();
               e.dataTransfer.dropEffect = 'copy';
@@ -2387,15 +2474,16 @@
             }
           });
           el.addEventListener('dragleave', () => {
-            el.classList.remove('drag-over');
-            el.classList.remove('drop-target-active');
+            el.classList.remove('drag-over-left', 'drag-over-right', 'drop-target-active');
           });
           el.addEventListener('drop', (e) => {
             e.preventDefault();
-            el.classList.remove('drag-over');
-            el.classList.remove('drop-target-active');
+            const rect = el.getBoundingClientRect();
+            const after = e.clientX > rect.left + rect.width / 2;
+            el.classList.remove('drag-over-left', 'drag-over-right', 'drop-target-active');
             if (draggingTabId !== null && draggingTabId !== tab.id) {
-              window.browserAPI.reorderTab(draggingTabId, tab.id);
+              e.stopPropagation();
+              window.browserAPI.reorderTab(draggingTabId, tab.id, after);
               draggingTabId = null;
               return;
             }
@@ -2408,7 +2496,9 @@
           });
           el.addEventListener('dragend', () => {
             draggingTabId = null;
-            tabsStrip.querySelectorAll('.drag-over').forEach((n) => n.classList.remove('drag-over'));
+            tabsStrip.querySelectorAll('.drag-over-left, .drag-over-right').forEach((n) => {
+              n.classList.remove('drag-over-left', 'drag-over-right');
+            });
           });
 
           el.addEventListener('click', () => window.browserAPI.switchTab(tab.id));
@@ -2590,22 +2680,40 @@
             btn.addEventListener('dragover', (e) => {
               if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
                 e.preventDefault();
-                btn.classList.add('drop-target-active');
+                e.stopPropagation();
+                const rect = btn.getBoundingClientRect();
+                const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+                btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-target-active');
+                if (ratio < 0.28) btn.classList.add('bm-drop-left');
+                else if (ratio > 0.72) btn.classList.add('bm-drop-right');
+                else btn.classList.add('drop-target-active');
               } else if (hasExternalTextDrag(e)) {
                 e.preventDefault();
                 e.stopPropagation();
                 btn.classList.add('drop-target-active');
               }
             });
-            btn.addEventListener('dragleave', () => btn.classList.remove('drop-target-active'));
+            btn.addEventListener('dragleave', () => {
+              btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-target-active');
+            });
             btn.addEventListener('drop', (e) => {
-              btn.classList.remove('drop-target-active');
+              const rect = btn.getBoundingClientRect();
+              const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+              btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-target-active');
               if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
                 e.preventDefault();
                 e.stopPropagation();
-                window.browserAPI.moveBookmarkToFolder(draggingBookmarkId, bm.id);
+                const srcId = draggingBookmarkId;
                 draggingBookmarkId = null;
-                showShellToast(`已移入書籤群組「${bm.title}」`);
+                draggingBookmarkIsFolder = false;
+                if (ratio < 0.28) {
+                  window.browserAPI.reorderBookmark(srcId, bm.id, false);
+                } else if (ratio > 0.72) {
+                  window.browserAPI.reorderBookmark(srcId, bm.id, true);
+                } else {
+                  window.browserAPI.moveBookmarkToFolder(srcId, bm.id);
+                  showShellToast(`已移入資料夾「${bm.title}」`);
+                }
                 return;
               }
               const dropped = extractDroppedQuery(e);
@@ -2618,7 +2726,7 @@
               }
             });
           } else {
-            btn.title = `${bm.title}\n${bm.url}（可拖曳至其他書籤合併成資料夾，或拖入現有資料夾）`;
+            btn.title = `${bm.title}\n${bm.url}（拖到左右邊緣調整順序，拖到中央合併資料夾）`;
             btn.appendChild(createFaviconNode(bm.favicon, false));
             const span = document.createElement('span');
             span.className = 'bm-title';
@@ -2631,23 +2739,48 @@
                 window.browserAPI.newTab(bm.url);
               }
             });
-            // 將另一個書籤拖曳到這個書籤上 -> 自動建立資料夾並同時收入兩者
+            // 拖到書籤左右 28% 調整順序；拖到中央 44% 合併成新資料夾
             btn.addEventListener('dragover', (e) => {
-              if (draggingBookmarkId && !draggingBookmarkIsFolder && draggingBookmarkId !== bm.id) {
+              if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
                 e.preventDefault();
                 e.stopPropagation();
-                btn.classList.add('drop-merge-active');
+                const rect = btn.getBoundingClientRect();
+                const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+                btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active');
+                if (draggingBookmarkIsFolder) {
+                  btn.classList.add(ratio < 0.5 ? 'bm-drop-left' : 'bm-drop-right');
+                } else if (ratio < 0.28) {
+                  btn.classList.add('bm-drop-left');
+                } else if (ratio > 0.72) {
+                  btn.classList.add('bm-drop-right');
+                } else {
+                  btn.classList.add('drop-merge-active');
+                }
               }
             });
-            btn.addEventListener('dragleave', () => btn.classList.remove('drop-merge-active'));
+            btn.addEventListener('dragleave', () => {
+              btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active');
+            });
             btn.addEventListener('drop', (e) => {
-              btn.classList.remove('drop-merge-active');
-              if (draggingBookmarkId && !draggingBookmarkIsFolder && draggingBookmarkId !== bm.id) {
+              const rect = btn.getBoundingClientRect();
+              const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+              btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active');
+              if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
                 e.preventDefault();
                 e.stopPropagation();
-                window.browserAPI.groupBookmarksIntoFolder(draggingBookmarkId, bm.id);
+                const srcId = draggingBookmarkId;
+                const srcIsFolder = draggingBookmarkIsFolder;
                 draggingBookmarkId = null;
                 draggingBookmarkIsFolder = false;
+                if (srcIsFolder) {
+                  window.browserAPI.reorderBookmark(srcId, bm.id, ratio >= 0.5);
+                } else if (ratio < 0.28) {
+                  window.browserAPI.reorderBookmark(srcId, bm.id, false);
+                } else if (ratio > 0.72) {
+                  window.browserAPI.reorderBookmark(srcId, bm.id, true);
+                } else {
+                  window.browserAPI.groupBookmarksIntoFolder(srcId, bm.id);
+                }
               }
             });
           }
@@ -2661,9 +2794,8 @@
           btn.addEventListener('dragend', () => {
             draggingBookmarkId = null;
             draggingBookmarkIsFolder = false;
-            bookmarksList.querySelectorAll('.drop-target-active, .drop-merge-active').forEach((n) => {
-              n.classList.remove('drop-target-active');
-              n.classList.remove('drop-merge-active');
+            bookmarksList.querySelectorAll('.drop-target-active, .drop-merge-active, .bm-drop-left, .bm-drop-right').forEach((n) => {
+              n.classList.remove('drop-target-active', 'drop-merge-active', 'bm-drop-left', 'bm-drop-right');
             });
           });
           btn.addEventListener('contextmenu', (e) => {

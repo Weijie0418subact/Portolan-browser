@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('browserAPI', {
   newIncognitoTab: (url) => ipcRenderer.send('tab:new-incognito', url),
   switchTab: (id) => ipcRenderer.send('tab:switch', id),
   closeTab: (id) => ipcRenderer.send('tab:close', id),
-  reorderTab: (draggedId, targetId) => ipcRenderer.send('tab:reorder', draggedId, targetId),
+  reorderTab: (draggedId, targetId, insertAfter) => ipcRenderer.send('tab:reorder', draggedId, targetId, insertAfter),
   togglePinTab: (id) => ipcRenderer.send('tab:toggle-pin', id),
   toggleMuteTab: (id) => ipcRenderer.send('tab:toggle-mute', id),
   toggleTabGroup: (groupId) => ipcRenderer.send('tab:toggle-group', groupId),
@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('browserAPI', {
   addQuickBookmark: (data) => ipcRenderer.send('bookmarks:add-quick', data),
   addBookmarkFolder: (data) => ipcRenderer.invoke('bookmarks:add-folder', data),
   moveBookmarkToFolder: (id, targetFolderId) => ipcRenderer.invoke('bookmarks:move-to-folder', id, targetFolderId),
+  reorderBookmark: (draggedId, targetId, insertAfter) => ipcRenderer.invoke('bookmarks:reorder', draggedId, targetId, insertAfter),
   groupBookmarksIntoFolder: (draggedId, targetId) => ipcRenderer.invoke('bookmarks:group-into-folder', draggedId, targetId),
   openBookmarkFolderAll: (folderId, incognito) => ipcRenderer.send('bookmarks:open-folder-all', folderId, incognito),
 

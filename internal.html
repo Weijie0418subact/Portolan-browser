@@ -1081,10 +1081,30 @@
           </div>
           <div class="setting-row">
             <div>
+              <div class="setting-label">分頁列位置</div>
+              <div class="setting-desc">可自由切換分頁列顯示於視窗頂部或視窗底部（分頁本身也可直接左右拖曳排序）</div>
+            </div>
+            <select class="select-input" id="setTabBarPosition">
+              <option value="top">視窗頂部（預設）</option>
+              <option value="bottom">視窗底部</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
               <div class="setting-label">顯示書籤列</div>
               <div class="setting-desc">也可使用快捷鍵 Ctrl+Shift+B 快速切換</div>
             </div>
             <input type="checkbox" id="setShowBookmarks" style="width:18px;height:18px;cursor:pointer;" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">書籤列位置</div>
+              <div class="setting-desc">可調整書籤列顯示於導覽列下方或視窗底部（書籤可左右拖曳邊緣排序、拖至中央合併成資料夾）</div>
+            </div>
+            <select class="select-input" id="setBookmarksBarPosition">
+              <option value="top">導覽列下方（預設）</option>
+              <option value="bottom">視窗底部</option>
+            </select>
           </div>
           <div class="setting-row">
             <div>
@@ -2132,7 +2152,9 @@
       cachedSysInfo = sys;
       applyTheme(extractThemeConfig(s));
 
+      document.getElementById('setTabBarPosition').value = s.tabBarPosition === 'bottom' ? 'bottom' : 'top';
       document.getElementById('setShowBookmarks').checked = Boolean(s.showBookmarksBar);
+      document.getElementById('setBookmarksBarPosition').value = s.bookmarksBarPosition === 'bottom' ? 'bottom' : 'top';
       document.getElementById('setShowStatusBar').checked = Boolean(s.showStatusBar);
       document.getElementById('setDoNotTrack').checked = Boolean(s.doNotTrack);
       document.getElementById('setHttpsFirst').checked = Boolean(s.httpsFirst);
@@ -2324,8 +2346,16 @@
       setTimeout(openCustomizeDrawer, 140);
     });
 
+    document.getElementById('setTabBarPosition').addEventListener('change', async (e) => {
+      await window.internalAPI.updateSettings({ tabBarPosition: e.target.value });
+      showToast('已更新分頁列位置');
+    });
     document.getElementById('setShowBookmarks').addEventListener('change', async (e) => {
       await window.internalAPI.updateSettings({ showBookmarksBar: e.target.checked });
+    });
+    document.getElementById('setBookmarksBarPosition').addEventListener('change', async (e) => {
+      await window.internalAPI.updateSettings({ bookmarksBarPosition: e.target.value });
+      showToast('已更新書籤列位置');
     });
     document.getElementById('setShowStatusBar').addEventListener('change', async (e) => {
       await window.internalAPI.updateSettings({ showStatusBar: e.target.checked });

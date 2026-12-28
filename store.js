@@ -366,6 +366,8 @@ class PortableStore {
       homeUrl: 'https://www.google.com',
       startupMode: 'newtab', // 'newtab' | 'home' | 'restore'
       showBookmarksBar: true,
+      tabBarPosition: 'top', // 'top' | 'bottom'
+      bookmarksBarPosition: 'top', // 'top' | 'bottom'
       showStatusBar: true,
       httpsFirst: false,
       doNotTrack: true,
@@ -413,6 +415,8 @@ class PortableStore {
       homeUrl: typeof saved.homeUrl === 'string' && saved.homeUrl.trim() ? saved.homeUrl.trim() : defaults.homeUrl,
       startupMode: STARTUP_MODES.includes(saved.startupMode) ? saved.startupMode : 'newtab',
       showBookmarksBar: typeof saved.showBookmarksBar === 'boolean' ? saved.showBookmarksBar : true,
+      tabBarPosition: saved.tabBarPosition === 'bottom' ? 'bottom' : 'top',
+      bookmarksBarPosition: saved.bookmarksBarPosition === 'bottom' ? 'bottom' : 'top',
       showStatusBar: typeof saved.showStatusBar === 'boolean' ? saved.showStatusBar : true,
       httpsFirst: typeof saved.httpsFirst === 'boolean' ? saved.httpsFirst : false,
       doNotTrack: typeof saved.doNotTrack === 'boolean' ? saved.doNotTrack : true,
@@ -536,6 +540,12 @@ class PortableStore {
     }
     if (typeof patch.showBookmarksBar === 'boolean') {
       this.settings.showBookmarksBar = patch.showBookmarksBar;
+    }
+    if (patch.tabBarPosition === 'top' || patch.tabBarPosition === 'bottom') {
+      this.settings.tabBarPosition = patch.tabBarPosition;
+    }
+    if (patch.bookmarksBarPosition === 'top' || patch.bookmarksBarPosition === 'bottom') {
+      this.settings.bookmarksBarPosition = patch.bookmarksBarPosition;
     }
     if (typeof patch.showStatusBar === 'boolean') {
       this.settings.showStatusBar = patch.showStatusBar;
@@ -750,6 +760,43 @@ class PortableStore {
 
   moveBookmarkToFolder(id, targetFolderId = '') {
     return this.updateBookmark(id, { parentId: targetFolderId || '' });
+  }
+
+  // 自由拖曳調整書籤／資料夾排列順序（支援插入在目標之前、之後，或移動至同層末尾）
+  reorderBookmark(draggedId, targetId, insertAfter = false) {
+    if (!draggedId) return false;
+    const draggedIdx = this.bookmarks.findIndex((b) => b.id === draggedId);
+    if (draggedIdx < 0) return false;
+    const dragged = this.bookmarks[draggedIdx];
+
+    // 若未指定 targetId，移至同層最末尾
+    if (!targetId) {
+      const [moved] = this.bookmarks.splice(draggedIdx, 1);
+      this.bookmarks.push(moved);
+      this._saveJson(this.bookmarksFile, this.bookmarks);
+      return true;
+    }
+
+    if (draggedId === targetId) return false;
+    const target = this.bookmarks.find((b) => b.id === targetId);
+    if (!target) return false;
+
+    const targetParent = target.parentId || '';
+    if (dragged.type === 'folder' && targetParent && this._isDescendantFolder(dragged.id, targetParent)) {
+      return false;
+    }
+
+    const [moved] = this.bookmarks.splice(draggedIdx, 1);
+    moved.parentId = targetParent;
+    let newTargetIdx = this.bookmarks.findIndex((b) => b.id === targetId);
+    if (newTargetIdx < 0) {
+      this.bookmarks.push(moved);
+    } else {
+      if (insertAfter) newTargetIdx += 1;
+      this.bookmarks.splice(newTargetIdx, 0, moved);
+    }
+    this._saveJson(this.bookmarksFile, this.bookmarks);
+    return true;
   }
 
   // 將書籤 A 拖曳至書籤 B 上：自動在 B 的位置建立新資料夾並同時收入 B 與 A

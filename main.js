@@ -15,6 +15,8 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
+const https = require('https');
 const { pathToFileURL } = require('url');
 const ExtensionManager = require('./extensions');
 const AdBlocker = require('./adblock');
@@ -51,8 +53,10 @@ function getPortableRoot() {
 const PORTABLE_ROOT = getPortableRoot();
 const USER_DATA_DIR = path.join(PORTABLE_ROOT, 'UserData');
 const CACHE_DIR = path.join(USER_DATA_DIR, 'Cache');
+const FAVICON_CACHE_DIR = path.join(USER_DATA_DIR, 'FaviconCache');
 
 fs.mkdirSync(CACHE_DIR, { recursive: true });
+fs.mkdirSync(FAVICON_CACHE_DIR, { recursive: true });
 
 app.setName('Portolan');
 app.setPath('userData', USER_DATA_DIR);
@@ -142,24 +146,24 @@ const PERMISSION_LABELS = {
 
 const PRESET_OVERLAY_PALETTE = {
   dark: {
-    'chrome-blue': { focus: '#1f2020', blur: '#18191a', symFocus: '#e3e3e3', symBlur: '#9aa0a6' },
-    slate: { focus: '#16181d', blur: '#111317', symFocus: '#e3e3e3', symBlur: '#94a3b8' },
-    ocean: { focus: '#0f1f26', blur: '#0b171d', symFocus: '#e2f1f5', symBlur: '#8eaeb8' },
-    forest: { focus: '#142119', blur: '#0f1913', symFocus: '#e2efe7', symBlur: '#8fa99a' },
-    rose: { focus: '#26161c', blur: '#1d1115', symFocus: '#f5e4eb', symBlur: '#b594a1' },
-    amber: { focus: '#231c13', blur: '#1b150e', symFocus: '#f5ebd9', symBlur: '#b3a38d' },
-    dusk: { focus: '#1b1728', blur: '#14111e', symFocus: '#eae5f8', symBlur: '#9d95b8' },
-    nord: { focus: '#222731', blur: '#1b1f27', symFocus: '#eceff4', symBlur: '#9aa5b8' }
+    'chrome-blue': { focus: '#1f2020', blur: '#18191a', toolbar: '#3c3c3c', symFocus: '#e3e3e3', symBlur: '#9aa0a6' },
+    slate: { focus: '#16181d', blur: '#111317', toolbar: '#2b2f38', symFocus: '#e3e3e3', symBlur: '#94a3b8' },
+    ocean: { focus: '#0f1f26', blur: '#0b171d', toolbar: '#1e3640', symFocus: '#e2f1f5', symBlur: '#8eaeb8' },
+    forest: { focus: '#142119', blur: '#0f1913', toolbar: '#24382c', symFocus: '#e2efe7', symBlur: '#8fa99a' },
+    rose: { focus: '#26161c', blur: '#1d1115', toolbar: '#3d252e', symFocus: '#f5e4eb', symBlur: '#b594a1' },
+    amber: { focus: '#231c13', blur: '#1b150e', toolbar: '#3a2f20', symFocus: '#f5ebd9', symBlur: '#b3a38d' },
+    dusk: { focus: '#1b1728', blur: '#14111e', toolbar: '#2f2944', symFocus: '#eae5f8', symBlur: '#9d95b8' },
+    nord: { focus: '#222731', blur: '#1b1f27', toolbar: '#353c4a', symFocus: '#eceff4', symBlur: '#9aa5b8' }
   },
   light: {
-    'chrome-blue': { focus: '#d3e3fd', blur: '#e7edf6', symFocus: '#1f1f1f', symBlur: '#5f6368' },
-    slate: { focus: '#dce3ec', blur: '#eaedf2', symFocus: '#1e293b', symBlur: '#475569' },
-    ocean: { focus: '#cdeef5', blur: '#e3f4f8', symFocus: '#0e2c36', symBlur: '#4a6b75' },
-    forest: { focus: '#d1f2de', blur: '#e5f6ec', symFocus: '#132a1d', symBlur: '#4b6355' },
-    rose: { focus: '#fddde3', blur: '#f8eaed', symFocus: '#331620', symBlur: '#6d4b57' },
-    amber: { focus: '#fde9bf', blur: '#f7efe0', symFocus: '#302310', symBlur: '#6d5c45' },
-    dusk: { focus: '#e3dcfe', blur: '#eeebfa', symFocus: '#21183a', symBlur: '#5a5073' },
-    nord: { focus: '#d5dde9', blur: '#e6ebf2', symFocus: '#2e3440', symBlur: '#4c566a' }
+    'chrome-blue': { focus: '#d3e3fd', blur: '#e7edf6', toolbar: '#ffffff', symFocus: '#1f1f1f', symBlur: '#5f6368' },
+    slate: { focus: '#dce3ec', blur: '#eaedf2', toolbar: '#ffffff', symFocus: '#1e293b', symBlur: '#475569' },
+    ocean: { focus: '#cdeef5', blur: '#e3f4f8', toolbar: '#ffffff', symFocus: '#0e2c36', symBlur: '#4a6b75' },
+    forest: { focus: '#d1f2de', blur: '#e5f6ec', toolbar: '#ffffff', symFocus: '#132a1d', symBlur: '#4b6355' },
+    rose: { focus: '#fddde3', blur: '#f8eaed', toolbar: '#ffffff', symFocus: '#331620', symBlur: '#6d4b57' },
+    amber: { focus: '#fde9bf', blur: '#f7efe0', toolbar: '#ffffff', symFocus: '#302310', symBlur: '#6d5c45' },
+    dusk: { focus: '#e3dcfe', blur: '#eeebfa', toolbar: '#ffffff', symFocus: '#21183a', symBlur: '#5a5073' },
+    nord: { focus: '#d5dde9', blur: '#e6ebf2', toolbar: '#f7f9fc', symFocus: '#2e3440', symBlur: '#4c566a' }
   }
 };
 
@@ -249,9 +253,9 @@ function getTopBarHeight() {
   if (isHtmlFullscreen) return 0;
   const s = store.getSettings();
   return (
-    TAB_BAR_HEIGHT +
+    (s.tabBarPosition !== 'bottom' ? TAB_BAR_HEIGHT : 0) +
     NAV_BAR_HEIGHT +
-    (s.showBookmarksBar ? BOOKMARKS_BAR_HEIGHT : 0) +
+    (s.showBookmarksBar && s.bookmarksBarPosition !== 'bottom' ? BOOKMARKS_BAR_HEIGHT : 0) +
     (findState.open ? FIND_BAR_HEIGHT : 0) +
     (activePermissionPrompt ? PERMISSION_BAR_HEIGHT : 0) +
     (getActiveCwsInfo() ? CWS_BAR_HEIGHT : 0) +
@@ -261,7 +265,12 @@ function getTopBarHeight() {
 
 function getBottomBarHeight() {
   if (isHtmlFullscreen) return 0;
-  return store.getSettings().showStatusBar ? STATUS_BAR_HEIGHT : 0;
+  const s = store.getSettings();
+  return (
+    (s.tabBarPosition === 'bottom' ? TAB_BAR_HEIGHT : 0) +
+    (s.showBookmarksBar && s.bookmarksBarPosition === 'bottom' ? BOOKMARKS_BAR_HEIGHT : 0) +
+    (s.showStatusBar ? STATUS_BAR_HEIGHT : 0)
+  );
 }
 
 function isSafeFavicon(url) {
@@ -332,9 +341,10 @@ function getOverlayColors(settings, focused) {
   const mode = resolveEffectiveMode(settings);
   const presetMap = PRESET_OVERLAY_PALETTE[mode];
   const palette = presetMap[settings.themePreset] || presetMap['chrome-blue'];
-  return focused
-    ? { color: palette.focus, symbolColor: palette.symFocus }
-    : { color: palette.blur, symbolColor: palette.symBlur };
+  const isBottomTabs = settings.tabBarPosition === 'bottom';
+  const color = isBottomTabs ? palette.toolbar : (focused ? palette.focus : palette.blur);
+  const symbolColor = focused ? palette.symFocus : palette.symBlur;
+  return { color, symbolColor, height: isBottomTabs ? NAV_BAR_HEIGHT : TAB_BAR_HEIGHT };
 }
 
 function updateTitleBarOverlay() {
@@ -521,6 +531,8 @@ function sendState() {
     themePreset: settings.themePreset,
     accentColor: settings.accentColor,
     showBookmarksBar: settings.showBookmarksBar,
+    tabBarPosition: settings.tabBarPosition || 'top',
+    bookmarksBarPosition: settings.bookmarksBarPosition || 'top',
     showStatusBar: settings.showStatusBar,
     findState,
     permissionPrompt: activePermissionPrompt
@@ -1199,18 +1211,38 @@ function closeGroupTabs(groupId) {
   sendState();
 }
 
-function reorderTabs(draggedId, targetId) {
-  if (!tabs.has(draggedId) || !tabs.has(targetId) || draggedId === targetId) return;
+function reorderTabs(draggedId, targetId, insertAfter = false) {
+  if (!tabs.has(draggedId)) return;
   const dragged = tabs.get(draggedId);
+  const entries = Array.from(tabs.entries());
+  const fromIdx = entries.findIndex(([id]) => id === draggedId);
+  if (fromIdx < 0) return;
+
+  // 若 targetId 為空，移動至同分區（釘選／一般）最末尾
+  if (!targetId) {
+    const [moved] = entries.splice(fromIdx, 1);
+    if (dragged.pinned) {
+      let lastPinnedIdx = -1;
+      entries.forEach(([, t], i) => { if (t.pinned) lastPinnedIdx = i; });
+      entries.splice(lastPinnedIdx + 1, 0, moved);
+    } else {
+      entries.push(moved);
+    }
+    tabs.clear();
+    for (const [id, tab] of entries) tabs.set(id, tab);
+    scheduleSessionSave();
+    sendState();
+    return;
+  }
+
+  if (!tabs.has(targetId) || draggedId === targetId) return;
   const target = tabs.get(targetId);
   if (Boolean(dragged.pinned) !== Boolean(target.pinned)) return;
 
-  const entries = Array.from(tabs.entries());
-  const fromIdx = entries.findIndex(([id]) => id === draggedId);
-  const toIdx = entries.findIndex(([id]) => id === targetId);
-  if (fromIdx < 0 || toIdx < 0) return;
-
   const [moved] = entries.splice(fromIdx, 1);
+  let toIdx = entries.findIndex(([id]) => id === targetId);
+  if (toIdx < 0) return;
+  if (insertAfter) toIdx += 1;
   entries.splice(toIdx, 0, moved);
   tabs.clear();
   for (const [id, tab] of entries) {
@@ -1962,30 +1994,212 @@ function openAllBookmarksInFolder(folderId, incognito = false) {
   showShellToast(`已於${incognito ? '無痕' : '新'}分頁開啟 ${capped.length} 個書籤`);
 }
 
-function buildFolderMenuItems(folderId, depth = 0) {
+// ==========================================
+// 書籤資料夾選單網頁圖示（16x16 NativeImage 快取）
+// ==========================================
+const faviconMemCache = new Map();
+
+function createSolidFolderIcon() {
+  // 16x16 精緻資料夾單色圖示（透過原始 RGBA Buffer 建立，跨平台無相依且立即可用）
+  const w = 16;
+  const h = 16;
+  const buf = Buffer.alloc(w * h * 4, 0);
+  const paint = (x, y, r, g, b, a = 255) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return;
+    const i = (y * w + x) * 4;
+    buf[i] = b;     // BGRA on Windows Electron createFromBitmap
+    buf[i + 1] = g;
+    buf[i + 2] = r;
+    buf[i + 3] = a;
+  };
+  for (let y = 3; y <= 13; y++) {
+    for (let x = 1; x <= 14; x++) {
+      if (y === 3 && x > 6) continue;
+      if (y === 4 && x > 7) continue;
+      const isEdge = y === 3 || y === 13 || x === 1 || x === 14 || (y === 5 && x >= 7);
+      if (isEdge) paint(x, y, 224, 174, 62, 255);
+      else paint(x, y, 245, 198, 86, 255);
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: w, height: h });
+}
+
+function createDefaultGlobeIcon() {
+  const w = 16;
+  const h = 16;
+  const buf = Buffer.alloc(w * h * 4, 0);
+  const paint = (x, y, r, g, b, a = 220) => {
+    const i = (y * w + x) * 4;
+    buf[i] = b; buf[i + 1] = g; buf[i + 2] = r; buf[i + 3] = a;
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - 7.5;
+      const dy = y - 7.5;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (Math.abs(dist - 5.6) < 0.85 || (dist < 5.6 && (y === 7 || x === 7))) {
+        paint(x, y, 150, 160, 175, 230);
+      }
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: w, height: h });
+}
+
+let cachedFolderMenuIcon = null;
+let cachedGlobeMenuIcon = null;
+function getFolderMenuIcon() {
+  if (!cachedFolderMenuIcon) cachedFolderMenuIcon = createSolidFolderIcon();
+  return cachedFolderMenuIcon;
+}
+function getGlobeMenuIcon() {
+  if (!cachedGlobeMenuIcon) cachedGlobeMenuIcon = createDefaultGlobeIcon();
+  return cachedGlobeMenuIcon;
+}
+
+function fetchSmallImageBuffer(urlString, timeoutMs = 600, depth = 0) {
+  return new Promise((resolve) => {
+    if (!urlString || !/^https?:\/\//i.test(urlString) || depth > 3) return resolve(null);
+    const mod = urlString.startsWith('https://') ? https : require('http');
+    const req = mod.get(
+      urlString,
+      { headers: { 'User-Agent': CLEAN_CHROME_UA } },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          try {
+            const next = new URL(res.headers.location, urlString).href;
+            return resolve(fetchSmallImageBuffer(next, timeoutMs, depth + 1));
+          } catch {
+            return resolve(null);
+          }
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          return resolve(null);
+        }
+        const chunks = [];
+        let size = 0;
+        res.on('data', (c) => {
+          size += c.length;
+          if (size <= 256 * 1024) chunks.push(c);
+        });
+        res.on('end', () => resolve(Buffer.concat(chunks)));
+        res.on('error', () => resolve(null));
+      }
+    );
+    req.on('error', () => resolve(null));
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      resolve(null);
+    });
+  });
+}
+
+async function resolveBookmarkMenuIcon(item, allowNetworkFetch = true) {
+  if (!item || !item.url) return getGlobeMenuIcon();
+  const host = getHostname(item.url);
+  const cacheKey = host || item.url;
+  if (faviconMemCache.has(cacheKey)) {
+    return faviconMemCache.get(cacheKey);
+  }
+
+  // 1. 優先讀取 data:image/ 內嵌圖示
+  if (item.favicon && /^data:image\/(png|jpe?g|bmp|ico|x-icon)/i.test(item.favicon)) {
+    try {
+      const img = nativeImage.createFromDataURL(item.favicon);
+      if (!img.isEmpty()) {
+        const resized = img.resize({ width: 16, height: 16 });
+        faviconMemCache.set(cacheKey, resized);
+        return resized;
+      }
+    } catch {}
+  }
+
+  // 2. 檢查磁碟快取 UserData/FaviconCache/<hash>.png
+  const hash = crypto.createHash('md5').update(cacheKey).digest('hex');
+  const diskPath = path.join(FAVICON_CACHE_DIR, `${hash}.png`);
+  if (fs.existsSync(diskPath)) {
+    try {
+      const img = nativeImage.createFromPath(diskPath);
+      if (!img.isEmpty()) {
+        const resized = img.resize({ width: 16, height: 16 });
+        faviconMemCache.set(cacheKey, resized);
+        return resized;
+      }
+    } catch {}
+  }
+
+  if (!allowNetworkFetch || !host) return getGlobeMenuIcon();
+
+  // 3. 嘗試下載原 favicon 或 Google s2 PNG 圖示並快取至 UserData/FaviconCache
+  const candidates = [];
+  if (item.favicon && /^https?:\/\//i.test(item.favicon) && !/\.svg(\?|$)/i.test(item.favicon)) {
+    candidates.push(item.favicon);
+  }
+  candidates.push(`https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(host)}`);
+
+  for (const url of candidates) {
+    const buf = await fetchSmallImageBuffer(url, 650);
+    if (!buf || buf.length < 32) continue;
+    try {
+      const img = nativeImage.createFromBuffer(buf);
+      if (!img.isEmpty()) {
+        const resized = img.resize({ width: 16, height: 16 });
+        faviconMemCache.set(cacheKey, resized);
+        try { fs.writeFileSync(diskPath, resized.toPNG()); } catch {}
+        if (!item.favicon) {
+          const dataUrl = resized.toDataURL();
+          store.updateBookmarkFavicon(item.url, getOrigin(item.url), dataUrl);
+        }
+        return resized;
+      }
+    } catch {}
+  }
+
+  return getGlobeMenuIcon();
+}
+
+async function warmBookmarkFolderFavicons() {
+  const bms = store.getBookmarks().filter((b) => b.type !== 'folder' && b.url);
+  for (const bm of bms.slice(0, 60)) {
+    await resolveBookmarkMenuIcon(bm, true).catch(() => {});
+  }
+  sendState();
+}
+
+async function buildFolderMenuItemsAsync(folderId, depth = 0) {
   const all = store.getBookmarks();
   const children = all.filter((b) => (b.parentId || '') === folderId);
   if (children.length === 0) {
     return [{ label: '（空資料夾）', enabled: false }];
   }
-  return children.map((item) => {
+  const results = [];
+  for (const item of children) {
     if (item.type === 'folder') {
-      return {
+      const sub = depth < 5
+        ? await buildFolderMenuItemsAsync(item.id, depth + 1)
+        : [{ label: '（層級過深）', enabled: false }];
+      results.push({
         label: item.title,
-        submenu: depth < 5 ? buildFolderMenuItems(item.id, depth + 1) : [{ label: '（層級過深）', enabled: false }]
-      };
+        icon: getFolderMenuIcon(),
+        submenu: sub
+      });
+    } else {
+      const icon = await resolveBookmarkMenuIcon(item, true);
+      results.push({
+        label: (item.title || item.url).slice(0, 46),
+        icon,
+        click: () => {
+          const t = tabs.get(activeTabId);
+          if (t) navigateTab(t, item.url);
+        }
+      });
     }
-    return {
-      label: (item.title || item.url).slice(0, 46),
-      click: () => {
-        const t = tabs.get(activeTabId);
-        if (t) navigateTab(t, item.url);
-      }
-    };
-  });
+  }
+  return results;
 }
 
-function openBookmarkOverflowMenu(overflowIds, pos) {
+async function openBookmarkOverflowMenu(overflowIds, pos) {
   if (!Array.isArray(overflowIds) || overflowIds.length === 0) return;
   const all = store.getBookmarks();
   const byId = new Map(all.map((b) => [b.id, b]));
@@ -1995,7 +2209,7 @@ function openBookmarkOverflowMenu(overflowIds, pos) {
     const item = byId.get(id);
     if (!item) continue;
     if (item.type === 'folder') {
-      const subItems = buildFolderMenuItems(item.id, 1);
+      const subItems = await buildFolderMenuItemsAsync(item.id, 1);
       const links = store.getFolderBookmarksRecursive(item.id);
       subItems.push(
         { type: 'separator' },
@@ -2009,10 +2223,12 @@ function openBookmarkOverflowMenu(overflowIds, pos) {
           click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(item.id)}`)
         }
       );
-      items.push({ label: item.title, submenu: subItems });
+      items.push({ label: item.title, icon: getFolderMenuIcon(), submenu: subItems });
     } else {
+      const icon = await resolveBookmarkMenuIcon(item, true);
       items.push({
         label: (item.title || item.url).slice(0, 48),
+        icon,
         click: () => {
           const t = tabs.get(activeTabId);
           if (t) navigateTab(t, item.url);
@@ -2029,10 +2245,10 @@ function openBookmarkOverflowMenu(overflowIds, pos) {
   popupAt(items, pos);
 }
 
-function openBookmarkFolderMenu(folderId, pos) {
+async function openBookmarkFolderMenu(folderId, pos) {
   const folder = store.getBookmarks().find((b) => b.id === folderId && b.type === 'folder');
   if (!folder) return;
-  const items = buildFolderMenuItems(folderId, 0);
+  const items = await buildFolderMenuItemsAsync(folderId, 0);
   const allLinks = store.getFolderBookmarksRecursive(folderId);
   items.push(
     { type: 'separator' },
@@ -2042,11 +2258,11 @@ function openBookmarkFolderMenu(folderId, pos) {
       click: () => openAllBookmarksInFolder(folderId, false)
     },
     {
-      label: '新增書籤至此群組...',
+      label: '新增書籤至此資料夾...',
       click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(folderId)}&add=bookmark`)
     },
     {
-      label: '在書籤管理員檢視此群組',
+      label: '在書籤管理員檢視此資料夾',
       click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(folderId)}`)
     }
   );
@@ -2700,11 +2916,14 @@ if (gotSingleInstanceLock) {
 
     createWindow();
 
-    // 背景初始化 EasyList + EasyPrivacy 完整廣告引擎（不阻塞啟動）
+    // 背景初始化 EasyList + EasyPrivacy 完整廣告引擎與書籤資料夾網頁圖示快取（不阻塞啟動）
     adBlocker.initEngine(() => {
       broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
       sendState();
     });
+    setTimeout(() => {
+      warmBookmarkFolderFavicons().catch(() => {});
+    }, 1500);
 
     // 監聽 GitHub Release 自動更新狀態並於啟動 5 秒後靜默檢查
     updater.onChange((st) => {
@@ -2744,7 +2963,7 @@ if (gotSingleInstanceLock) {
     ipcMain.on('tab:new-incognito', (_e, url) => createTab(url || 'chrome://newtab', true, { incognito: true }));
     ipcMain.on('tab:switch', (_e, id) => switchTab(id));
     ipcMain.on('tab:close', (_e, id) => closeTab(id));
-    ipcMain.on('tab:reorder', (_e, draggedId, targetId) => reorderTabs(draggedId, targetId));
+    ipcMain.on('tab:reorder', (_e, draggedId, targetId, insertAfter) => reorderTabs(draggedId, targetId, Boolean(insertAfter)));
     ipcMain.on('tab:toggle-pin', (_e, id) => togglePinTab(id));
     ipcMain.on('tab:toggle-mute', (_e, id) => toggleMuteTab(id));
     ipcMain.on('tab:toggle-group', (_e, groupId) => toggleGroupCollapsed(groupId));
@@ -2982,6 +3201,14 @@ if (gotSingleInstanceLock) {
       } catch (err) {
         return { ok: false, message: err.message };
       }
+    });
+    ipcMain.handle('bookmarks:reorder', (_e, draggedId, targetId, insertAfter) => {
+      const ok = store.reorderBookmark(draggedId, targetId || null, Boolean(insertAfter));
+      if (ok) {
+        broadcastInternal({ type: 'bookmarks' });
+        sendState();
+      }
+      return { ok };
     });
     ipcMain.handle('bookmarks:move-to-folder', (_e, id, targetFolderId) => {
       try {
