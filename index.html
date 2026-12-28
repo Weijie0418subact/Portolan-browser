@@ -1,0 +1,2875 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>Portolan</title>
+  <style>
+    :root {
+      --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
+      --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+
+      --frame-bg: #1f2020;
+      --frame-bg-blur: #18191a;
+      --toolbar-bg: #3c3c3c;
+      --omnibox-bg: #282828;
+      --omnibox-hover: #303030;
+      --omnibox-focus: #1f2020;
+      --tab-hover: #2f3032;
+      --tab-search-bg: #2d2e30;
+      --panel-surface: #28292c;
+      --panel-card: #323336;
+      --border-subtle: #4c4d4f;
+      --divider-tab: #494a4d;
+      --text-primary: #e3e3e3;
+      --text-secondary: #b5b7ba;
+      --icon-color: #c4c7c5;
+      --hover-circle: rgba(255, 255, 255, 0.10);
+      --active-circle: rgba(255, 255, 255, 0.16);
+      --accent: #a8c7fa;
+      --accent-ink: #062e6f;
+      --danger: #f28b82;
+      --success: #81c995;
+      --warn: #fdd663;
+      --incognito-bg: #2d2640;
+      --incognito-ink: #d7c7ff;
+      --top-bar-height: 120px;
+      --bottom-bar-height: 26px;
+    }
+
+    /* 改套用在 :root.theme-light，避免覆寫 JS 動態設定在 :root 的主題色票變數 */
+    :root.theme-light {
+      --text-primary: #1f1f1f;
+      --text-secondary: #444746;
+      --icon-color: #444746;
+      --hover-circle: rgba(0, 0, 0, 0.08);
+      --active-circle: rgba(0, 0, 0, 0.12);
+      --danger: #d93025;
+      --success: #188038;
+      --warn: #b06000;
+      --incognito-bg: #ede7f6;
+      --incognito-ink: #512da8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Microsoft JhengHei", sans-serif;
+      background: var(--frame-bg);
+      color: var(--text-primary);
+      overflow: hidden;
+      transition: background-color 0.28s var(--ease-smooth), color 0.22s var(--ease-smooth);
+    }
+
+    body.window-blurred { --frame-bg: var(--frame-bg-blur); }
+
+    /* 全域非線性關鍵幀 */
+    @keyframes tabEnter {
+      from { opacity: 0; transform: translateY(6px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes barSlideDown {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes panelSlideIn {
+      from { opacity: 0; transform: translateX(22px) scale(0.985); }
+      to { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes popSpring {
+      0% { opacity: 0; transform: scale(0.75); }
+      70% { opacity: 1; transform: scale(1.06); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes loadingShimmer {
+      0% { transform: translateX(-100%) scaleX(0.35); }
+      50% { transform: translateX(40%) scaleX(0.7); }
+      100% { transform: translateX(220%) scaleX(0.35); }
+    }
+    @keyframes chromeSpin { to { transform: rotate(360deg); } }
+
+    /* 1. 分頁列（40px） */
+    .tab-bar {
+      height: 40px;
+      background: var(--frame-bg);
+      display: flex;
+      align-items: flex-end;
+      padding: 6px 8px 0;
+      -webkit-app-region: drag;
+      position: relative;
+      transition: background-color 0.28s var(--ease-smooth);
+    }
+    body.platform-win32 .tab-bar { padding-right: 142px; }
+    body.platform-darwin .tab-bar { padding-left: 78px; }
+
+    .tab-search-btn {
+      width: 28px;
+      height: 28px;
+      margin-bottom: 3px;
+      margin-right: 2px;
+      border: none;
+      border-radius: 8px;
+      background: var(--tab-search-bg);
+      color: var(--icon-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      -webkit-app-region: no-drag;
+      transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring);
+    }
+    .tab-search-btn:hover { background: var(--tab-hover); color: var(--text-primary); }
+    .tab-search-btn:active { transform: scale(0.9); }
+
+    .tabs-strip {
+      display: flex;
+      align-items: flex-end;
+      height: 34px;
+      flex: 0 1 auto;
+      min-width: 0;
+      padding: 0 10px;
+      overflow-x: auto;
+      overflow-y: visible;
+      -webkit-app-region: no-drag;
+    }
+    .tabs-strip::-webkit-scrollbar { display: none; }
+
+    .tab-group-pill {
+      height: 22px;
+      margin-bottom: 6px;
+      margin-right: 4px;
+      margin-left: 4px;
+      padding: 0 9px;
+      border: none;
+      border-radius: 7px;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      animation: popSpring 0.26s var(--ease-spring);
+      transition: transform 0.2s var(--ease-spring), filter 0.18s var(--ease-smooth);
+    }
+    .tab-group-pill:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .tab-group-pill:active { transform: scale(0.93); }
+
+    .tab {
+      position: relative;
+      height: 34px;
+      flex: 0 1 224px;
+      width: 224px;
+      min-width: 72px;
+      padding: 0 8px 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: default;
+      isolation: isolate;
+      flex-shrink: 1;
+      transition:
+        background-color 0.22s var(--ease-out-expo),
+        color 0.18s var(--ease-smooth),
+        opacity 0.22s var(--ease-smooth),
+        flex-basis 0.24s var(--ease-out-expo);
+    }
+    .tab.entering { animation: tabEnter 0.26s var(--ease-out-expo); }
+    .tab.sleeping { opacity: 0.56; }
+    .tab.sleeping:hover { opacity: 0.85; }
+    .tab.pinned {
+      flex: 0 0 42px;
+      width: 42px;
+      min-width: 42px;
+      padding: 0;
+      justify-content: center;
+      gap: 0;
+    }
+    .tab.drag-over { box-shadow: inset 2.5px 0 0 var(--accent); }
+    .tab:not(.active)::before {
+      content: "";
+      position: absolute;
+      inset: 3px 2px 3px 2px;
+      border-radius: 8px;
+      background: var(--tab-hover);
+      opacity: 0;
+      transform: scale(0.97);
+      z-index: -1;
+      transition: opacity 0.18s var(--ease-smooth), transform 0.22s var(--ease-out-expo);
+    }
+    .tab:not(.active):hover::before { opacity: 1; transform: scale(1); }
+    .tab:not(.active):hover { color: var(--text-primary); }
+
+    .tab.active {
+      background: var(--toolbar-bg);
+      color: var(--text-primary);
+      border-radius: 10px 10px 0 0;
+      z-index: 2;
+      flex-shrink: 0;
+      min-width: 96px;
+    }
+    .tab.active.pinned { min-width: 42px; }
+    .tab.active::before,
+    .tab.active::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+    }
+    .tab.active::before {
+      left: -10px;
+      background: radial-gradient(circle at 0 0, transparent 10px, var(--toolbar-bg) 10.5px);
+    }
+    .tab.active::after {
+      right: -10px;
+      background: radial-gradient(circle at 10px 0, transparent 10px, var(--toolbar-bg) 10.5px);
+    }
+
+    .tab-group-underline {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      top: 0;
+      height: 2.5px;
+      border-radius: 0 0 3px 3px;
+      pointer-events: none;
+    }
+
+    .tab-sep {
+      position: absolute;
+      right: 0;
+      top: 9px;
+      bottom: 9px;
+      width: 1px;
+      background: var(--divider-tab);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+    .tab:not(.active):not(:hover):not(:has(+ .tab.active)):not(:has(+ .tab:hover)) .tab-sep { opacity: 1; }
+
+    .tab-favicon {
+      width: 16px;
+      height: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .favicon-img { width: 16px; height: 16px; border-radius: 2px; object-fit: contain; display: block; }
+    .tab-spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(168, 199, 250, 0.25);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: chromeSpin 0.72s cubic-bezier(0.5, 0.2, 0.5, 0.8) infinite;
+    }
+    .tab-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .tab.active .tab-title { font-weight: 500; }
+
+    .tab-incognito-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--incognito-ink);
+      flex-shrink: 0;
+    }
+
+    .tab-audio-btn,
+    .tab-close {
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.16s var(--ease-smooth), color 0.16s var(--ease-smooth), transform 0.2s var(--ease-spring);
+    }
+    .tab-audio-btn { color: var(--accent); }
+    .tab-audio-btn.muted { color: var(--text-secondary); }
+    .tab-audio-btn:hover, .tab-close:hover { background: var(--active-circle); color: var(--text-primary); }
+    .tab-audio-btn:active, .tab-close:active { transform: scale(0.84); }
+
+    .new-tab-btn {
+      width: 28px;
+      height: 28px;
+      margin-bottom: 3px;
+      margin-left: -4px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--icon-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      -webkit-app-region: no-drag;
+      transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), transform 0.22s var(--ease-spring);
+    }
+    .new-tab-btn:hover { background: var(--hover-circle); color: var(--text-primary); transform: scale(1.06); }
+    .new-tab-btn:active { transform: scale(0.88); }
+    .tab-drag-spacer { flex: 1; min-width: 24px; height: 100%; -webkit-app-region: drag; }
+
+    /* 2. 導覽工具列（46px） */
+    .nav-bar {
+      height: 46px;
+      background: var(--toolbar-bg);
+      display: flex;
+      align-items: center;
+      padding: 0 8px;
+      gap: 3px;
+      position: relative;
+      -webkit-app-region: no-drag;
+      transition: background-color 0.28s var(--ease-smooth);
+    }
+
+    /* 頁面載入頂部非線性進度條 */
+    .load-progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      overflow: hidden;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s var(--ease-smooth);
+    }
+    body.page-loading .load-progress-track { opacity: 1; }
+    .load-progress-bar {
+      width: 45%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: loadingShimmer 1.25s var(--ease-out-expo) infinite;
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--icon-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      position: relative;
+      transition:
+        background-color 0.18s var(--ease-smooth),
+        color 0.18s var(--ease-smooth),
+        transform 0.22s var(--ease-spring),
+        opacity 0.18s var(--ease-smooth);
+    }
+    .icon-btn:hover:not(:disabled) { background: var(--hover-circle); color: var(--text-primary); }
+    .icon-btn:active:not(:disabled) { background: var(--active-circle); transform: scale(0.88); }
+    .icon-btn.panel-active { background: var(--active-circle); color: var(--accent); }
+    .icon-btn:disabled { opacity: 0.34; cursor: default; }
+
+    .omnibox {
+      flex: 1;
+      min-width: 140px;
+      height: 34px;
+      margin: 0 4px;
+      padding: 0 4px;
+      border-radius: 17px;
+      background: var(--omnibox-bg);
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      border: 2px solid transparent;
+      transition:
+        background-color 0.22s var(--ease-smooth),
+        border-color 0.22s var(--ease-out-expo),
+        box-shadow 0.26s var(--ease-out-expo);
+    }
+    .omnibox:hover:not(.focused) { background: var(--omnibox-hover); }
+    .omnibox.focused {
+      background: var(--omnibox-focus);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+
+    .site-info-btn {
+      height: 26px;
+      min-width: 26px;
+      padding: 0 6px;
+      border: none;
+      border-radius: 13px;
+      background: transparent;
+      color: var(--icon-color);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring);
+    }
+    .site-info-btn:hover { background: var(--hover-circle); color: var(--text-primary); }
+    .site-info-btn:active { transform: scale(0.92); }
+    .site-info-btn.insecure { color: var(--danger); padding: 0 8px; background: rgba(242, 139, 130, 0.14); }
+    .site-info-btn.incognito { color: var(--incognito-ink); padding: 0 8px; background: var(--incognito-bg); }
+    .site-info-label { display: none; font-size: 11px; font-weight: 500; white-space: nowrap; }
+    .site-info-btn.insecure .site-info-label,
+    .site-info-btn.incognito .site-info-label { display: inline; }
+
+    .url-input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0 4px;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13.5px;
+      outline: none;
+      user-select: text;
+    }
+    .url-input::placeholder { color: #8f9295; }
+
+    .omnibox-right { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .omni-action-btn {
+      height: 26px;
+      min-width: 26px;
+      padding: 0 5px;
+      border: none;
+      border-radius: 13px;
+      background: transparent;
+      color: var(--icon-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), transform 0.22s var(--ease-spring);
+    }
+    .omni-action-btn:hover { background: var(--hover-circle); color: var(--text-primary); }
+    .omni-action-btn:active { transform: scale(0.86); }
+    .omni-action-btn.panel-active { background: var(--active-circle); color: var(--accent); }
+    .omni-action-btn.bookmarked { color: var(--accent); animation: popSpring 0.3s var(--ease-spring); }
+    .omni-action-btn.shield-off { color: var(--danger); }
+    .omni-action-btn.shield-paused { color: var(--warn); }
+    .omni-action-btn.shield-active { color: var(--success); }
+
+    .zoom-pill {
+      display: none;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 0 7px;
+      background: var(--hover-circle);
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      animation: popSpring 0.24s var(--ease-spring);
+    }
+    .zoom-pill.show { display: flex; }
+    .tiny-badge { font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .toolbar-divider { width: 1px; height: 18px; background: var(--border-subtle); margin: 0 3px; flex-shrink: 0; }
+
+    .btn-badge {
+      position: absolute;
+      right: 2px;
+      bottom: 2px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 3px;
+      border-radius: 7px;
+      background: #5f6368;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid var(--toolbar-bg);
+      animation: popSpring 0.24s var(--ease-spring);
+    }
+    .btn-badge.show { display: flex; }
+    .btn-badge.downloading { background: var(--accent); color: var(--accent-ink); }
+
+    .profile-btn {
+      width: 28px;
+      height: 28px;
+      margin: 0 2px;
+      border: none;
+      border-radius: 50%;
+      background: #5f6368;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+      transition: box-shadow 0.2s var(--ease-smooth), transform 0.22s var(--ease-spring);
+    }
+    .profile-btn:hover { box-shadow: 0 0 0 4px var(--hover-circle); }
+    .profile-btn:active { transform: scale(0.9); }
+    .portable-dot {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--success);
+      border: 1.5px solid var(--toolbar-bg);
+    }
+
+    /* 3. 書籤列（34px） */
+    .bookmarks-bar {
+      height: 34px;
+      background: var(--toolbar-bg);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      padding: 0 10px 3px;
+      gap: 8px;
+      -webkit-app-region: no-drag;
+      transition: background-color 0.28s var(--ease-smooth), border-color 0.28s var(--ease-smooth);
+    }
+    body.no-bookmarks .bookmarks-bar { display: none; }
+    .bookmarks-list { display: flex; align-items: center; gap: 2px; overflow: hidden; flex: 1; min-width: 0; position: relative; }
+    .bookmark-item {
+      height: 26px;
+      max-width: 170px;
+      padding: 0 8px;
+      border: none;
+      border-radius: 13px;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring), box-shadow 0.18s ease;
+    }
+    .bookmark-item:hover { background: var(--hover-circle); }
+    .bookmark-item:active { transform: scale(0.94); }
+    .bookmark-item.folder-item { font-weight: 500; }
+    .bookmark-item.bm-hidden-overflow { display: none; }
+    .bookmark-item.drop-merge-active {
+      background: color-mix(in srgb, var(--accent) 24%, transparent);
+      box-shadow: 0 0 0 2px var(--accent);
+      transform: scale(1.04);
+    }
+    .bm-overflow-btn {
+      width: 26px;
+      height: 26px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--icon-color);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.18s var(--ease-smooth), color 0.18s ease, transform 0.22s var(--ease-spring);
+    }
+    .bm-overflow-btn.show { display: flex; animation: popSpring 0.22s var(--ease-spring); }
+    .bm-overflow-btn:hover { background: var(--hover-circle); color: var(--text-primary); }
+    .bm-overflow-btn:active { transform: scale(0.88); }
+    .bm-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .side-folder-children {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      padding-left: 14px;
+      margin-top: 4px;
+      border-left: 1.5px solid var(--border-subtle);
+      animation: tabEnter 0.2s var(--ease-out-expo);
+    }
+    .side-folder-children.open { display: flex; }
+
+    /* 4. 頁面內搜尋列（42px） */
+    .find-bar {
+      height: 42px;
+      background: var(--toolbar-bg);
+      border-bottom: 1px solid var(--border-subtle);
+      display: none;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 12px;
+      gap: 6px;
+      animation: barSlideDown 0.24s var(--ease-out-expo);
+    }
+    body.find-open .find-bar { display: flex; }
+    .find-input {
+      width: 240px;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border-subtle);
+      background: var(--omnibox-bg);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+      user-select: text;
+      transition: border-color 0.2s var(--ease-smooth), box-shadow 0.2s var(--ease-smooth);
+    }
+    .find-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+    .find-count { font-size: 12px; color: var(--text-secondary); min-width: 44px; text-align: center; }
+
+    /* 5. 瀏覽器內建權限提示條（46px，取代系統彈窗） */
+    .permission-bar {
+      height: 46px;
+      background: var(--panel-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 12px;
+      animation: barSlideDown 0.28s var(--ease-out-expo);
+    }
+    body.permission-open .permission-bar { display: flex; }
+    .perm-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .perm-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .perm-text {
+      font-size: 13px;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .perm-origin { font-weight: 600; color: var(--accent); }
+    .perm-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .perm-remember {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      margin-right: 4px;
+    }
+    .perm-btn {
+      height: 30px;
+      padding: 0 14px;
+      border-radius: 15px;
+      border: 1px solid var(--border-subtle);
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.16s var(--ease-smooth), transform 0.2s var(--ease-spring);
+    }
+    .perm-btn:hover { background: var(--hover-circle); }
+    .perm-btn:active { transform: scale(0.93); }
+    .perm-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .perm-btn.primary:hover { filter: brightness(1.06); }
+
+    /* Chrome 線上應用程式商店一鍵安裝提示條（44px） */
+    .cws-bar {
+      height: 44px;
+      background: var(--panel-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 12px;
+      animation: barSlideDown 0.28s var(--ease-out-expo);
+    }
+    body.cws-open .cws-bar { display: flex; }
+
+    /* 拖曳文字或網址至分頁列／網址列／書籤列的高亮回饋 */
+    .drop-target-active {
+      outline: 2px dashed var(--accent);
+      outline-offset: -3px;
+      background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
+      transition: background-color 0.16s var(--ease-out-expo), outline-color 0.16s ease;
+    }
+
+    /* 6. 統一多工具右側面板（360px） */
+    .side-panel-host {
+      position: fixed;
+      top: var(--top-bar-height);
+      right: 0;
+      bottom: var(--bottom-bar-height);
+      width: 360px;
+      background: var(--frame-bg);
+      padding: 8px 8px 8px 6px;
+      display: none;
+      flex-direction: column;
+    }
+    .side-panel-host.open {
+      display: flex;
+      animation: panelSlideIn 0.28s var(--ease-out-expo);
+    }
+    .side-panel-card {
+      flex: 1;
+      background: var(--panel-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .side-tabs-bar {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--panel-card);
+    }
+    .side-tab-btn {
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--icon-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), transform 0.22s var(--ease-spring);
+    }
+    .side-tab-btn:hover { background: var(--hover-circle); color: var(--text-primary); }
+    .side-tab-btn:active { transform: scale(0.88); }
+    .side-tab-btn.active {
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      color: var(--accent);
+    }
+    .side-panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel-pane {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      animation: tabEnter 0.22s var(--ease-out-expo);
+    }
+    .panel-pane.active { display: flex; }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .panel-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+    .btn-row { display: flex; gap: 8px; }
+    .action-btn {
+      flex: 1;
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 17px;
+      background: transparent;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring), filter 0.18s ease;
+    }
+    .action-btn:hover { background: var(--hover-circle); }
+    .action-btn:active { transform: scale(0.94); }
+    .action-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .action-btn.primary:hover { filter: brightness(1.06); background: var(--accent); }
+    .action-btn.compact {
+      flex: 0;
+      height: 26px;
+      padding: 0 9px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .action-btn.danger {
+      flex: 0;
+      height: 26px;
+      padding: 0 10px;
+      border-color: rgba(242, 139, 130, 0.5);
+      color: var(--danger);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .status-msg {
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--omnibox-bg);
+      color: var(--success);
+      display: none;
+      word-break: break-all;
+      animation: barSlideDown 0.22s var(--ease-out-expo);
+    }
+    .status-msg.error { color: var(--danger); }
+    .status-msg.show { display: block; }
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-list { display: flex; flex-direction: column; gap: 6px; }
+    .card-item {
+      background: var(--panel-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 9px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      transition: border-color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring), background-color 0.18s ease;
+    }
+    .card-item.clickable { cursor: pointer; }
+    .card-item.clickable:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .card-meta { overflow: hidden; flex: 1; }
+    .card-name { font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .card-name.read-done { text-decoration: line-through; opacity: 0.6; }
+    .card-sub { font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+    .card-warn {
+      font-size: 10.5px;
+      color: var(--warn);
+      margin-top: 4px;
+      line-height: 1.4;
+      white-space: normal;
+    }
+    .card-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .input-row { display: flex; gap: 6px; }
+    .panel-input {
+      flex: 1;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 17px;
+      border: 1px solid var(--border-subtle);
+      background: var(--omnibox-bg);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+      user-select: text;
+      transition: border-color 0.18s var(--ease-smooth);
+    }
+    .panel-input:focus { border-color: var(--accent); }
+    .notes-area {
+      width: 100%;
+      min-height: 320px;
+      flex: 1;
+      resize: vertical;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--omnibox-bg);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.6;
+      outline: none;
+      user-select: text;
+      transition: border-color 0.2s var(--ease-smooth);
+    }
+    .notes-area:focus { border-color: var(--accent); }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-card);
+      border: 1px solid var(--border-subtle);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      gap: 8px;
+    }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-box {
+      background: var(--panel-card);
+      border: 1px solid var(--border-subtle);
+      padding: 12px 10px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    .stat-num { font-size: 20px; font-weight: 600; color: var(--accent); }
+    .stat-desc { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
+    .hint-box {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      background: var(--omnibox-bg);
+      padding: 9px 11px;
+      border-radius: 8px;
+      user-select: text;
+      word-break: break-all;
+    }
+    .link-btn { border: none; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
+    .link-btn:hover { text-decoration: underline; }
+    .mini-progress {
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border-subtle);
+      overflow: hidden;
+      margin-top: 5px;
+    }
+    .mini-progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.25s var(--ease-out-expo);
+    }
+
+    /* 7. 底部極簡狀態列（26px，顯示懸停連結、提示氣泡與快速資訊） */
+    .status-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 26px;
+      background: var(--toolbar-bg);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      gap: 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      transition: background-color 0.28s var(--ease-smooth), border-color 0.28s var(--ease-smooth);
+    }
+    body.no-status-bar .status-bar { display: none; }
+    .status-left {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+    }
+    .hover-url-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      opacity: 0.9;
+    }
+    .shell-toast {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 1px 10px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      color: var(--accent);
+      font-weight: 500;
+      white-space: nowrap;
+      animation: popSpring 0.24s var(--ease-spring);
+    }
+    .shell-toast.show { display: inline-flex; }
+    .shell-toast.error { background: rgba(242, 139, 130, 0.18); color: var(--danger); }
+    .status-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .status-chip {
+      height: 18px;
+      padding: 0 7px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+    .status-chip:hover { background: var(--hover-circle); color: var(--text-primary); }
+    .status-chip.active { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+  </style>
+</head>
+<body>
+  <!-- 分頁列 -->
+  <header class="tab-bar" id="tabBar">
+    <button class="tab-search-btn" id="tabSearchBtn" title="搜尋分頁">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+    </button>
+    <div class="tabs-strip" id="tabsStrip"></div>
+    <button class="new-tab-btn" id="newTabBtn" title="新增分頁 (Ctrl+T)">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>
+    </button>
+    <div class="tab-drag-spacer"></div>
+  </header>
+
+  <!-- 導覽列 -->
+  <nav class="nav-bar">
+    <button class="icon-btn" id="backBtn" title="上一頁 (Alt+←)">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>
+    </button>
+    <button class="icon-btn" id="forwardBtn" title="下一頁 (Alt+→)">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="m12 4-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+    </button>
+    <button class="icon-btn" id="reloadBtn" title="重新整理 (Ctrl+R)"></button>
+    <button class="icon-btn" id="homeBtn" title="首頁">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="m12 5.69 5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3 2 12h3v8h6v-6h2v6h6v-8h3z"/></svg>
+    </button>
+
+    <div class="omnibox" id="omnibox">
+      <button class="site-info-btn" id="siteInfoBtn" title="檢視網站資訊與權限">
+        <span id="siteInfoIcon"></span>
+        <span class="site-info-label" id="siteInfoLabel"></span>
+      </button>
+      <input type="text" class="url-input" id="urlInput" placeholder="搜尋網頁或輸入網址 (例如 chrome://settings)" spellcheck="false" autocomplete="off" />
+      <div class="omnibox-right">
+        <button class="omni-action-btn zoom-pill" id="zoomBtn" title="點擊重設縮放為 100% (Ctrl+0)"></button>
+        <button class="omni-action-btn" id="adblockBtn" title="廣告與追蹤器攔截">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 17.92c-3.45-1.08-6-4.78-6-8.83V6.3l6-2.25 6 2.25v4.79c0 4.05-2.55 7.75-6 8.83z"/></svg>
+          <span class="tiny-badge" id="adblockBadge"></span>
+        </button>
+        <button class="omni-action-btn" id="bookmarkBtn" title="將此分頁加入書籤 (Ctrl+D)"></button>
+      </div>
+    </div>
+
+    <button class="icon-btn" id="screenshotBtn" title="畫面截圖與 PDF 匯出">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
+
+    <button class="icon-btn" id="darkWebBtn" title="切換網頁強制深色模式">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+
+    <button class="icon-btn" id="sidePanelBtn" title="開啟統合側邊欄（閱讀清單／筆記／書籤／歷史）">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+    </button>
+
+    <button class="icon-btn" id="extBtn" title="擴充功能">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7s2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/></svg>
+      <span class="btn-badge" id="extBadge">0</span>
+    </button>
+
+    <button class="icon-btn" id="downloadsBtn" title="下載項目 (Ctrl+J)">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+      <span class="btn-badge downloading" id="dlBadge">0</span>
+    </button>
+
+    <div class="toolbar-divider"></div>
+
+    <button class="profile-btn" id="profileBtn" title="Portolan 設定檔">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+      <span class="portable-dot"></span>
+    </button>
+
+    <button class="icon-btn" id="menuBtn" title="自訂及控制 Portolan">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+    </button>
+
+    <div class="load-progress-track"><div class="load-progress-bar"></div></div>
+  </nav>
+
+  <!-- 書籤列 -->
+  <div class="bookmarks-bar" id="bookmarksBar">
+    <div class="bookmarks-list" id="bookmarksList"></div>
+    <button class="bm-overflow-btn" id="bmOverflowBtn" title="顯示其他超出範圍的書籤">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
+    </button>
+  </div>
+
+  <!-- 頁面內搜尋列 (Ctrl+F) -->
+  <div class="find-bar" id="findBar">
+    <input type="text" class="find-input" id="findInput" placeholder="在網頁中尋找..." />
+    <span class="find-count" id="findCount">0/0</span>
+    <button class="icon-btn" style="width:28px;height:28px;" id="findPrevBtn" title="上一個 (Shift+Enter)">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>
+    </button>
+    <button class="icon-btn" style="width:28px;height:28px;" id="findNextBtn" title="下一個 (Enter)">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+    </button>
+    <button class="icon-btn" style="width:28px;height:28px;" id="findCloseBtn" title="關閉 (Esc)">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+    </button>
+  </div>
+
+  <!-- 瀏覽器內建網站權限提示條（取代系統彈窗，記住選擇） -->
+  <div class="permission-bar" id="permissionBar">
+    <div class="perm-left">
+      <span class="perm-icon">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </span>
+      <span class="perm-text" id="permText"></span>
+    </div>
+    <div class="perm-actions">
+      <label class="perm-remember">
+        <input type="checkbox" id="permRememberCheck" checked />
+        <span>記住此決定</span>
+      </label>
+      <button class="perm-btn" id="permDenyBtn">拒絕</button>
+      <button class="perm-btn primary" id="permAllowBtn">允許</button>
+      <button class="icon-btn" style="width:28px;height:28px;" id="permDismissBtn" title="略過此次請求">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Chrome 線上應用程式商店一鍵安裝提示條 -->
+  <div class="cws-bar" id="cwsBar">
+    <div class="perm-left">
+      <span class="perm-icon">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7s2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/></svg>
+      </span>
+      <span class="perm-text" id="cwsBarText">偵測到 Chrome 線上應用程式商店擴充功能</span>
+    </div>
+    <div class="perm-actions">
+      <button class="perm-btn primary" id="cwsInstallBtn">一鍵安裝至 Portolan</button>
+      <button class="icon-btn" style="width:28px;height:28px;" id="cwsDismissBtn" title="關閉提示">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 統一多工具右側面板（360px） -->
+  <aside class="side-panel-host" id="sidePanelHost">
+    <div class="side-panel-card">
+      <div class="side-tabs-bar">
+        <button class="side-tab-btn" data-panel="reading" title="閱讀清單">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </button>
+        <button class="side-tab-btn" data-panel="notes" title="隨身筆記">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </button>
+        <button class="side-tab-btn" data-panel="bookmarks" title="書籤">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </button>
+        <button class="side-tab-btn" data-panel="history" title="瀏覽紀錄">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+        </button>
+        <button class="side-tab-btn" data-panel="downloads" title="下載項目">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button class="side-tab-btn" data-panel="adblock" title="廣告與追蹤器攔截">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </button>
+        <button class="side-tab-btn" data-panel="extensions" title="擴充功能">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7s2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/></svg>
+        </button>
+        <div style="flex:1"></div>
+        <button class="icon-btn" style="width:26px;height:26px;" id="closePanelBtn" title="關閉側邊欄">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+
+      <div class="side-panel-body">
+        <!-- 閱讀清單 -->
+        <div class="panel-pane" id="pane-reading">
+          <div class="panel-header">
+            <span class="panel-title">稍後閱讀清單</span>
+            <button class="action-btn primary compact" id="addReadingBtn">加入目前分頁</button>
+          </div>
+          <div class="card-list" id="readingListContainer"></div>
+        </div>
+
+        <!-- 隨身筆記 -->
+        <div class="panel-pane" id="pane-notes">
+          <div class="panel-header">
+            <span class="panel-title">隨身筆記本</span>
+            <button class="action-btn compact" id="insertUrlNoteBtn">插入目前網址</button>
+          </div>
+          <textarea class="notes-area" id="notesTextarea" placeholder="在此記錄靈感、待辦或摘錄，將自動隨身儲存至 UserData/notes.json..."></textarea>
+          <div class="section-label"><span id="notesSavedHint">自動儲存已啟用</span></div>
+        </div>
+
+        <!-- 書籤側邊欄 -->
+        <div class="panel-pane" id="pane-bookmarks">
+          <div class="panel-header">
+            <span class="panel-title">書籤與群組</span>
+            <button class="link-btn" id="openBmManagerBtn">開啟管理員</button>
+          </div>
+          <div class="input-row">
+            <input type="text" class="panel-input" id="sideNewFolderInput" placeholder="新增書籤群組名稱..." />
+            <button class="action-btn primary" style="flex:0;white-space:nowrap;" id="sideNewFolderBtn">建立</button>
+          </div>
+          <input type="text" class="panel-input" id="sideBmSearch" placeholder="搜尋書籤或群組..." />
+          <div class="card-list" id="sideBmList"></div>
+        </div>
+
+        <!-- 瀏覽紀錄側邊欄 -->
+        <div class="panel-pane" id="pane-history">
+          <div class="panel-header">
+            <span class="panel-title">最近瀏覽紀錄</span>
+            <button class="link-btn" id="openHistoryPageBtn">查看全部</button>
+          </div>
+          <input type="text" class="panel-input" id="sideHistorySearch" placeholder="篩選近期紀錄..." />
+          <div class="card-list" id="sideHistoryList"></div>
+        </div>
+
+        <!-- 下載側邊欄 -->
+        <div class="panel-pane" id="pane-downloads">
+          <div class="panel-header">
+            <span class="panel-title">下載項目</span>
+            <button class="link-btn" id="openDownloadsPageBtn">管理全部</button>
+          </div>
+          <div class="card-list" id="sideDownloadsList"></div>
+        </div>
+
+        <!-- 擴充功能 -->
+        <div class="panel-pane" id="pane-extensions">
+          <div class="panel-header">
+            <span class="panel-title">擴充功能</span>
+            <button class="link-btn" id="openCwsBtn">開啟 Chrome 商店</button>
+          </div>
+          <div class="section-label">從 Chrome 線上應用程式商店直接安裝</div>
+          <div class="input-row">
+            <input type="text" class="panel-input" id="cwsUrlInput" placeholder="貼上商店網址或 32 碼擴充 ID" />
+            <button class="action-btn primary" style="flex:0;white-space:nowrap;" id="cwsPanelInstallBtn">安裝</button>
+          </div>
+          <div class="btn-row">
+            <button class="action-btn" id="importCrxBtn">載入 .crx / .zip</button>
+            <button class="action-btn" id="importFolderBtn">載入資料夾</button>
+          </div>
+          <div class="status-msg" id="extStatus"></div>
+          <div class="section-label">已載入（隨身攜帶）</div>
+          <div class="card-list" id="extList"></div>
+          <div class="hint-box" id="extDirHint"></div>
+        </div>
+
+        <!-- 廣告攔截 -->
+        <div class="panel-pane" id="pane-adblock">
+          <div class="panel-header">
+            <span class="panel-title">廣告與追蹤器攔截</span>
+          </div>
+          <div class="switch-row">
+            <span>啟用請求攔截</span>
+            <input type="checkbox" id="adblockToggle" style="width:16px;height:16px;cursor:pointer;" />
+          </div>
+          <div class="switch-row" id="siteWhitelistRow" style="display:none;">
+            <div class="card-meta">
+              <div class="card-name" id="siteWhitelistHost"></div>
+              <div class="card-sub" id="siteWhitelistDesc">目前啟用攔截</div>
+            </div>
+            <button class="action-btn compact" id="siteWhitelistBtn">暫停此站</button>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-num" id="tabBlockedNum">0</div>
+              <div class="stat-desc">本分頁已攔截</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="totalBlockedNum">0</div>
+              <div class="stat-desc">本次啟動總攔截</div>
+            </div>
+          </div>
+          <div class="section-label">白名單網站（略過攔截）</div>
+          <div class="card-list" id="whitelistDomainList"></div>
+          <div class="section-label">自訂黑名單網域</div>
+          <div class="input-row">
+            <input type="text" class="panel-input" id="customDomainInput" placeholder="例如 ads.example.com" />
+            <button class="action-btn primary" style="flex:0;white-space:nowrap;" id="addDomainBtn">新增</button>
+          </div>
+          <div class="status-msg" id="adblockStatus"></div>
+          <div class="card-list" id="customDomainList"></div>
+          <div class="section-label">
+            <span>最近攔截紀錄</span>
+            <button class="link-btn" id="clearLogsBtn">清除</button>
+          </div>
+          <div class="card-list" id="blockedLogList"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 底部極簡狀態列（26px） -->
+  <footer class="status-bar" id="statusBar">
+    <div class="status-left">
+      <span class="shell-toast" id="shellToast"></span>
+      <span class="hover-url-text" id="hoverUrlText">Portolan 就緒</span>
+    </div>
+    <div class="status-right">
+      <button class="status-chip" id="statusMobileBtn" title="切換行動版檢視">行動版</button>
+      <button class="status-chip" id="statusIncognitoBtn" title="新增無痕分頁 (Ctrl+Shift+N)">無痕</button>
+      <span id="statusTabSummary">1 個分頁</span>
+    </div>
+  </footer>
+
+  <script>
+    const SHELL_PRESETS = {
+      'chrome-blue': {
+        dark: {
+          frame: '#1f2020', frameBlur: '#18191a', toolbar: '#3c3c3c',
+          omnibox: '#282828', omniboxHover: '#303030', omniboxFocus: '#1f2020',
+          tabHover: '#2f3032', tabSearch: '#2d2e30', divider: '#494a4d',
+          panelSurface: '#28292c', panelCard: '#323336', border: '#4c4d4f',
+          accent: '#a8c7fa'
+        },
+        light: {
+          frame: '#d3e3fd', frameBlur: '#e7edf6', toolbar: '#ffffff',
+          omnibox: '#edf2fa', omniboxHover: '#e1e8f5', omniboxFocus: '#ffffff',
+          tabHover: '#bfd5f8', tabSearch: '#c2d7fa', divider: '#a8c7fa',
+          panelSurface: '#f8f9fa', panelCard: '#ffffff', border: '#dadce0',
+          accent: '#0b57d0'
+        }
+      },
+      slate: {
+        dark: {
+          frame: '#16181d', frameBlur: '#111317', toolbar: '#2b2f38',
+          omnibox: '#1f2229', omniboxHover: '#262a33', omniboxFocus: '#16181d',
+          tabHover: '#242830', tabSearch: '#23262e', divider: '#3f4552',
+          panelSurface: '#21242b', panelCard: '#2b2f38', border: '#3f4552',
+          accent: '#cbd5e1'
+        },
+        light: {
+          frame: '#dce3ec', frameBlur: '#eaedf2', toolbar: '#ffffff',
+          omnibox: '#f1f5f9', omniboxHover: '#e2e8f0', omniboxFocus: '#ffffff',
+          tabHover: '#cbd5e1', tabSearch: '#cfd8e3', divider: '#94a3b8',
+          panelSurface: '#f8fafc', panelCard: '#ffffff', border: '#cbd5e1',
+          accent: '#334155'
+        }
+      },
+      ocean: {
+        dark: {
+          frame: '#0f1f26', frameBlur: '#0b171d', toolbar: '#1e3640',
+          omnibox: '#152830', omniboxHover: '#1a313b', omniboxFocus: '#0f1f26',
+          tabHover: '#182e37', tabSearch: '#193039', divider: '#2e4e5c',
+          panelSurface: '#15272f', panelCard: '#1e353f', border: '#2e4e5c',
+          accent: '#67e8f9'
+        },
+        light: {
+          frame: '#cdeef5', frameBlur: '#e3f4f8', toolbar: '#ffffff',
+          omnibox: '#ecfeff', omniboxHover: '#dcf7fb', omniboxFocus: '#ffffff',
+          tabHover: '#b3e3ee', tabSearch: '#bae6f0', divider: '#67c8de',
+          panelSurface: '#f4fbfd', panelCard: '#ffffff', border: '#bae0e9',
+          accent: '#0e7490'
+        }
+      },
+      forest: {
+        dark: {
+          frame: '#142119', frameBlur: '#0f1913', toolbar: '#24382c',
+          omnibox: '#1a2a20', omniboxHover: '#203327', omniboxFocus: '#142119',
+          tabHover: '#1d2f24', tabSearch: '#1e3125', divider: '#365241',
+          panelSurface: '#1a2920', panelCard: '#23362b', border: '#365241',
+          accent: '#86efac'
+        },
+        light: {
+          frame: '#d1f2de', frameBlur: '#e5f6ec', toolbar: '#ffffff',
+          omnibox: '#ecfdf3', omniboxHover: '#dcfce7', omniboxFocus: '#ffffff',
+          tabHover: '#b8e8cb', tabSearch: '#bfead0', divider: '#6ee7a8',
+          panelSurface: '#f5fcf7', panelCard: '#ffffff', border: '#bce3cb',
+          accent: '#15803d'
+        }
+      },
+      rose: {
+        dark: {
+          frame: '#26161c', frameBlur: '#1d1115', toolbar: '#3d252e',
+          omnibox: '#2e1b22', omniboxHover: '#37212a', omniboxFocus: '#26161c',
+          tabHover: '#331f27', tabSearch: '#342028', divider: '#593744',
+          panelSurface: '#2c1a21', panelCard: '#3b242d', border: '#593744',
+          accent: '#fda4af'
+        },
+        light: {
+          frame: '#fddde3', frameBlur: '#f8eaed', toolbar: '#ffffff',
+          omnibox: '#fff1f2', omniboxHover: '#ffe4e6', omniboxFocus: '#ffffff',
+          tabHover: '#fbc5d0', tabSearch: '#fccad4', divider: '#f497aa',
+          panelSurface: '#fff7f8', panelCard: '#ffffff', border: '#f3c6d0',
+          accent: '#be123c'
+        }
+      },
+      amber: {
+        dark: {
+          frame: '#231c13', frameBlur: '#1b150e', toolbar: '#3a2f20',
+          omnibox: '#2b2217', omniboxHover: '#34291c', omniboxFocus: '#231c13',
+          tabHover: '#30261a', tabSearch: '#31271a', divider: '#574630',
+          panelSurface: '#2a2117', panelCard: '#382d1f', border: '#574630',
+          accent: '#fcd34d'
+        },
+        light: {
+          frame: '#fde9bf', frameBlur: '#f7efe0', toolbar: '#ffffff',
+          omnibox: '#fffbeb', omniboxHover: '#fef3c7', omniboxFocus: '#ffffff',
+          tabHover: '#fad996', tabSearch: '#fbdea2', divider: '#eab962',
+          panelSurface: '#fffdf5', panelCard: '#ffffff', border: '#ebd7aa',
+          accent: '#b45309'
+        }
+      },
+      dusk: {
+        dark: {
+          frame: '#1b1728', frameBlur: '#14111e', toolbar: '#2f2944',
+          omnibox: '#231e33', omniboxHover: '#29243d', omniboxFocus: '#1b1728',
+          tabHover: '#262138', tabSearch: '#27223a', divider: '#473e66',
+          panelSurface: '#221d32', panelCard: '#2e2842', border: '#473e66',
+          accent: '#c4b5fd'
+        },
+        light: {
+          frame: '#e3dcfe', frameBlur: '#eeebfa', toolbar: '#ffffff',
+          omnibox: '#f5f3ff', omniboxHover: '#ede9fe', omniboxFocus: '#ffffff',
+          tabHover: '#cfc4fc', tabSearch: '#d4cafc', divider: '#a78bfa',
+          panelSurface: '#faf9ff', panelCard: '#ffffff', border: '#d6cef6',
+          accent: '#6d28d9'
+        }
+      },
+      nord: {
+        dark: {
+          frame: '#222731', frameBlur: '#1b1f27', toolbar: '#353c4a',
+          omnibox: '#292f3b', omniboxHover: '#303745', omniboxFocus: '#222731',
+          tabHover: '#2d3340', tabSearch: '#2e3442', divider: '#4c566a',
+          panelSurface: '#292e39', panelCard: '#333a47', border: '#4c566a',
+          accent: '#88c0d0'
+        },
+        light: {
+          frame: '#d5dde9', frameBlur: '#e6ebf2', toolbar: '#f7f9fc',
+          omnibox: '#e5e9f0', omniboxHover: '#dce2ec', omniboxFocus: '#ffffff',
+          tabHover: '#c4cfdf', tabSearch: '#c8d3e2', divider: '#9aa8be',
+          panelSurface: '#eef1f6', panelCard: '#ffffff', border: '#cbd3df',
+          accent: '#4c6d99'
+        }
+      }
+    };
+
+    const systemLightMedia = window.matchMedia('(prefers-color-scheme: light)');
+
+    function getContrastInk(hex) {
+      const clean = String(hex || '').replace('#', '');
+      if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#ffffff';
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return luma > 0.62 ? '#111827' : '#ffffff';
+    }
+
+    let lastShellState = null;
+
+    function applyShellTheme(state) {
+      const mode = state && (state.theme === 'light' || state.theme === 'dark' || state.theme === 'system')
+        ? state.theme
+        : 'dark';
+      const preset = state && SHELL_PRESETS[state.themePreset] ? state.themePreset : 'chrome-blue';
+      const accentColor = state && typeof state.accentColor === 'string' ? state.accentColor : '';
+      const isLight = mode === 'system' ? systemLightMedia.matches : mode === 'light';
+
+      const root = document.documentElement;
+      root.classList.toggle('theme-light', isLight);
+
+      const palette = SHELL_PRESETS[preset][isLight ? 'light' : 'dark'];
+      root.style.setProperty('--frame-bg', palette.frame);
+      root.style.setProperty('--frame-bg-blur', palette.frameBlur);
+      root.style.setProperty('--toolbar-bg', palette.toolbar);
+      root.style.setProperty('--omnibox-bg', palette.omnibox);
+      root.style.setProperty('--omnibox-hover', palette.omniboxHover);
+      root.style.setProperty('--omnibox-focus', palette.omniboxFocus);
+      root.style.setProperty('--tab-hover', palette.tabHover);
+      root.style.setProperty('--tab-search-bg', palette.tabSearch);
+      root.style.setProperty('--divider-tab', palette.divider);
+      root.style.setProperty('--panel-surface', palette.panelSurface);
+      root.style.setProperty('--panel-card', palette.panelCard);
+      root.style.setProperty('--border-subtle', palette.border);
+
+      const accent = /^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : palette.accent;
+      root.style.setProperty('--accent', accent);
+      root.style.setProperty('--accent-ink', getContrastInk(accent));
+    }
+
+    systemLightMedia.addEventListener('change', () => applyShellTheme(lastShellState));
+
+    const ICONS = {
+      reload: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg>',
+      stop: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
+      closeSmall: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
+      starOutline: '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="m22 9.24-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28z"/></svg>',
+      starFilled: '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>',
+      tune: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="8" x2="12.5" y2="8"/><line x1="17.5" y1="8" x2="20" y2="8"/><circle cx="15" cy="8" r="2.2"/><line x1="4" y1="16" x2="6.5" y2="16"/><line x1="11.5" y1="16" x2="20" y2="16"/><circle cx="9" cy="16" r="2.2"/></svg>',
+      incognito: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 12h20"/><path d="M5 12 7.5 5h9L19 12"/><circle cx="8.5" cy="16.5" r="2.5"/><circle cx="15.5" cy="16.5" r="2.5"/><path d="M11 16.5h2"/></svg>',
+      warning: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M1 21h22L12 2zm12-3h-2v-2h2zm0-4h-2v-4h2z"/></svg>',
+      globe: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><line x1="3" y1="12" x2="21" y2="12"/></svg>',
+      volumeOn: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>',
+      volumeOff: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>',
+      folder: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'
+    };
+
+    document.body.classList.add(`platform-${window.browserAPI.platform || 'win32'}`);
+
+    const tabSearchBtn = document.getElementById('tabSearchBtn');
+    const tabsStrip = document.getElementById('tabsStrip');
+    const newTabBtn = document.getElementById('newTabBtn');
+    const backBtn = document.getElementById('backBtn');
+    const forwardBtn = document.getElementById('forwardBtn');
+    const reloadBtn = document.getElementById('reloadBtn');
+    const homeBtn = document.getElementById('homeBtn');
+    const omnibox = document.getElementById('omnibox');
+    const siteInfoBtn = document.getElementById('siteInfoBtn');
+    const siteInfoIcon = document.getElementById('siteInfoIcon');
+    const siteInfoLabel = document.getElementById('siteInfoLabel');
+    const urlInput = document.getElementById('urlInput');
+    const zoomBtn = document.getElementById('zoomBtn');
+    const adblockBtn = document.getElementById('adblockBtn');
+    const adblockBadge = document.getElementById('adblockBadge');
+    const bookmarkBtn = document.getElementById('bookmarkBtn');
+    const screenshotBtn = document.getElementById('screenshotBtn');
+    const darkWebBtn = document.getElementById('darkWebBtn');
+    const sidePanelBtn = document.getElementById('sidePanelBtn');
+    const extBtn = document.getElementById('extBtn');
+    const extBadge = document.getElementById('extBadge');
+    const downloadsBtn = document.getElementById('downloadsBtn');
+    const dlBadge = document.getElementById('dlBadge');
+    const profileBtn = document.getElementById('profileBtn');
+    const menuBtn = document.getElementById('menuBtn');
+    const bookmarksList = document.getElementById('bookmarksList');
+    const bmOverflowBtn = document.getElementById('bmOverflowBtn');
+
+    const findInput = document.getElementById('findInput');
+    const findCount = document.getElementById('findCount');
+
+    const permText = document.getElementById('permText');
+    const permRememberCheck = document.getElementById('permRememberCheck');
+    const cwsBarText = document.getElementById('cwsBarText');
+    const cwsInstallBtn = document.getElementById('cwsInstallBtn');
+    const cwsUrlInput = document.getElementById('cwsUrlInput');
+    const tabBarEl = document.getElementById('tabBar');
+    const navBarEl = document.querySelector('.nav-bar');
+    const bookmarksBarEl = document.getElementById('bookmarksBar');
+
+    const sidePanelHost = document.getElementById('sidePanelHost');
+    const extList = document.getElementById('extList');
+    const extStatus = document.getElementById('extStatus');
+    const extDirHint = document.getElementById('extDirHint');
+
+    const adblockToggle = document.getElementById('adblockToggle');
+    const siteWhitelistRow = document.getElementById('siteWhitelistRow');
+    const siteWhitelistHost = document.getElementById('siteWhitelistHost');
+    const siteWhitelistDesc = document.getElementById('siteWhitelistDesc');
+    const siteWhitelistBtn = document.getElementById('siteWhitelistBtn');
+    const tabBlockedNum = document.getElementById('tabBlockedNum');
+    const totalBlockedNum = document.getElementById('totalBlockedNum');
+    const whitelistDomainList = document.getElementById('whitelistDomainList');
+    const customDomainInput = document.getElementById('customDomainInput');
+    const customDomainList = document.getElementById('customDomainList');
+    const blockedLogList = document.getElementById('blockedLogList');
+    const adblockStatus = document.getElementById('adblockStatus');
+
+    const readingListContainer = document.getElementById('readingListContainer');
+    const notesTextarea = document.getElementById('notesTextarea');
+    const notesSavedHint = document.getElementById('notesSavedHint');
+    const sideBmSearch = document.getElementById('sideBmSearch');
+    const sideBmList = document.getElementById('sideBmList');
+    const sideNewFolderInput = document.getElementById('sideNewFolderInput');
+    const sideNewFolderBtn = document.getElementById('sideNewFolderBtn');
+    const sideHistorySearch = document.getElementById('sideHistorySearch');
+    const sideHistoryList = document.getElementById('sideHistoryList');
+    const sideDownloadsList = document.getElementById('sideDownloadsList');
+
+    const hoverUrlText = document.getElementById('hoverUrlText');
+    const shellToast = document.getElementById('shellToast');
+    const statusMobileBtn = document.getElementById('statusMobileBtn');
+    const statusIncognitoBtn = document.getElementById('statusIncognitoBtn');
+    const statusTabSummary = document.getElementById('statusTabSummary');
+
+    let knownTabIds = new Set();
+    let lastTabsKey = '';
+    let lastActiveTabId = null;
+    let lastBookmarksKey = '';
+    let lastExtKey = '';
+    let lastAdblockKey = '';
+    let lastReadingKey = '';
+    let lastDownloadsKey = '';
+    let lastHistoryKey = '';
+    let lastFindOpen = false;
+    let lastActiveUrl = '';
+    let lastActiveHost = '';
+    let currentCwsPrompt = null;
+    let isInstallingCws = false;
+    let draggingTabId = null;
+    let draggingBookmarkId = null;
+    let draggingBookmarkIsFolder = false;
+    let overflowBookmarkIds = [];
+    const expandedSideFolders = new Set();
+    let justFocusedOmnibox = false;
+    let notesInitialized = false;
+    let notesTimer = null;
+
+    function createGlobeNode() {
+      const span = document.createElement('span');
+      span.style.display = 'flex';
+      span.style.color = '#9aa0a6';
+      span.innerHTML = ICONS.globe;
+      return span;
+    }
+
+    function createFaviconNode(faviconUrl, isLoading) {
+      const wrap = document.createElement('span');
+      wrap.className = 'tab-favicon';
+      if (isLoading) {
+        const sp = document.createElement('span');
+        sp.className = 'tab-spinner';
+        wrap.appendChild(sp);
+        return wrap;
+      }
+      if (faviconUrl) {
+        const img = document.createElement('img');
+        img.className = 'favicon-img';
+        img.src = faviconUrl;
+        img.alt = '';
+        img.addEventListener('error', () => {
+          wrap.innerHTML = '';
+          wrap.appendChild(createGlobeNode());
+        });
+        wrap.appendChild(img);
+        return wrap;
+      }
+      wrap.appendChild(createGlobeNode());
+      return wrap;
+    }
+
+    function anchorPos(el, alignRight = false) {
+      const rect = el.getBoundingClientRect();
+      return { x: alignRight ? rect.right - 220 : rect.left, y: rect.bottom + 4 };
+    }
+
+    function showStatus(el, msg, isError = false) {
+      el.textContent = msg;
+      el.classList.toggle('error', isError);
+      el.classList.add('show');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 4500);
+    }
+
+    function showShellToast(msg, isError = false) {
+      shellToast.textContent = msg;
+      shellToast.classList.toggle('error', Boolean(isError));
+      shellToast.classList.remove('show');
+      void shellToast.offsetWidth;
+      shellToast.classList.add('show');
+      clearTimeout(shellToast._timer);
+      shellToast._timer = setTimeout(() => shellToast.classList.remove('show'), 3600);
+    }
+
+    // 分頁列滑鼠滾輪橫向捲動
+    tabsStrip.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        tabsStrip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    // ==========================================
+    // 拖曳文字或網址至分頁列／導覽列／書籤列自動開啟或搜尋
+    // ==========================================
+    function extractDroppedQuery(e) {
+      if (draggingTabId !== null || !e.dataTransfer) return '';
+      const uriList = (e.dataTransfer.getData('text/uri-list') || '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find((l) => l && !l.startsWith('#'));
+      if (uriList) return uriList;
+      return (e.dataTransfer.getData('text/plain') || '').trim();
+    }
+
+    function hasExternalTextDrag(e) {
+      if (draggingTabId !== null || !e.dataTransfer) return false;
+      const types = Array.from(e.dataTransfer.types || []);
+      return types.includes('text/uri-list') || types.includes('text/plain');
+    }
+
+    function bindExternalDropZone(el, onDropQuery) {
+      el.addEventListener('dragover', (e) => {
+        if (!hasExternalTextDrag(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        el.classList.add('drop-target-active');
+      });
+      el.addEventListener('dragleave', (e) => {
+        if (!el.contains(e.relatedTarget)) el.classList.remove('drop-target-active');
+      });
+      el.addEventListener('drop', (e) => {
+        el.classList.remove('drop-target-active');
+        if (!hasExternalTextDrag(e)) return;
+        const text = extractDroppedQuery(e);
+        if (!text) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onDropQuery(text);
+      });
+    }
+
+    // 拖曳文字／網址到分頁列 -> 自動開新分頁開啟或搜尋
+    bindExternalDropZone(tabBarEl, (text) => {
+      window.browserAPI.newTab(text);
+    });
+    // 拖曳文字／網址到導覽列或網址列 -> 於目前分頁開啟或 Google 搜尋
+    bindExternalDropZone(navBarEl, (text) => {
+      window.browserAPI.go(text);
+      urlInput.blur();
+    });
+    // 拖曳網址到書籤列 -> 直接加入書籤
+    bindExternalDropZone(bookmarksBarEl, (text) => {
+      if (/^https?:\/\//i.test(text)) {
+        let title = text;
+        try { title = new URL(text).hostname; } catch {}
+        window.browserAPI.addQuickBookmark({ title, url: text });
+      } else {
+        window.browserAPI.newTab(text);
+      }
+    });
+
+    // 書籤列超出範圍的「»」展開按鈕與自適應寬度偵測
+    bmOverflowBtn.addEventListener('click', () => {
+      if (overflowBookmarkIds.length > 0) {
+        window.browserAPI.openBookmarkOverflowMenu(overflowBookmarkIds, anchorPos(bmOverflowBtn, true));
+      }
+    });
+
+    function updateBookmarksOverflow() {
+      const items = Array.from(bookmarksList.querySelectorAll('.bookmark-item'));
+      items.forEach((el) => el.classList.remove('bm-hidden-overflow'));
+      bmOverflowBtn.classList.remove('show');
+      overflowBookmarkIds = [];
+      if (items.length === 0) return;
+
+      // 第一次量測：確認全部書籤是否超出書籤列可視寬度
+      let availWidth = bookmarksList.clientWidth;
+      if (availWidth <= 0) return;
+      const anyOverflow = items.some((el) => el.offsetLeft + el.offsetWidth > availWidth + 1);
+      if (!anyOverflow) return;
+
+      // 顯示「»」按鈕後重新取得剩餘可用寬度，將超出者收納進選單
+      bmOverflowBtn.classList.add('show');
+      availWidth = bookmarksList.clientWidth;
+      items.forEach((el) => {
+        if (el.offsetLeft + el.offsetWidth > availWidth + 1) {
+          el.classList.add('bm-hidden-overflow');
+          if (el.dataset.bmId) overflowBookmarkIds.push(el.dataset.bmId);
+        }
+      });
+      if (overflowBookmarkIds.length === 0) {
+        bmOverflowBtn.classList.remove('show');
+      } else {
+        bmOverflowBtn.title = `其他書籤 (${overflowBookmarkIds.length})`;
+      }
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => updateBookmarksOverflow()).observe(bookmarksBarEl);
+    }
+    window.addEventListener('resize', updateBookmarksOverflow);
+
+    // 書籤列空白處右鍵選單
+    bookmarksBarEl.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.bookmark-item')) return;
+      e.preventDefault();
+      window.browserAPI.openBookmarksBarEmptyMenu({ x: e.clientX, y: e.clientY });
+    });
+
+    // Chrome 商店安裝按鈕事件
+    async function runCwsInstall(inputOrId) {
+      if (!inputOrId || isInstallingCws) return;
+      isInstallingCws = true;
+      cwsInstallBtn.disabled = true;
+      cwsInstallBtn.textContent = '下載並安裝中...';
+      showStatus(extStatus, '正在從 Chrome 線上應用程式商店下載並解壓擴充功能...', false);
+      try {
+        const res = await window.browserAPI.installFromWebStore(inputOrId);
+        showStatus(extStatus, res.message, !res.ok);
+        if (res.ok) cwsUrlInput.value = '';
+      } finally {
+        isInstallingCws = false;
+        cwsInstallBtn.disabled = false;
+      }
+    }
+
+    cwsInstallBtn.addEventListener('click', () => {
+      if (!currentCwsPrompt) return;
+      if (currentCwsPrompt.installed) {
+        window.browserAPI.togglePanel('extensions');
+      } else {
+        runCwsInstall(currentCwsPrompt.id);
+      }
+    });
+    document.getElementById('cwsDismissBtn').addEventListener('click', () => {
+      if (currentCwsPrompt) window.browserAPI.dismissWebStoreBar(currentCwsPrompt.id);
+    });
+    document.getElementById('openCwsBtn').addEventListener('click', () => {
+      window.browserAPI.openChromeWebStore();
+    });
+    document.getElementById('cwsPanelInstallBtn').addEventListener('click', () => {
+      runCwsInstall(cwsUrlInput.value.trim());
+    });
+    cwsUrlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') runCwsInstall(cwsUrlInput.value.trim());
+    });
+
+    // 工具列事件
+    tabSearchBtn.addEventListener('click', () => window.browserAPI.openTabSearchMenu(anchorPos(tabSearchBtn)));
+    newTabBtn.addEventListener('click', () => window.browserAPI.newTab());
+    backBtn.addEventListener('click', () => window.browserAPI.back());
+    forwardBtn.addEventListener('click', () => window.browserAPI.forward());
+    reloadBtn.addEventListener('click', () => window.browserAPI.reload());
+    homeBtn.addEventListener('click', () => window.browserAPI.home());
+    siteInfoBtn.addEventListener('click', () => window.browserAPI.openSiteInfoMenu(anchorPos(siteInfoBtn)));
+    zoomBtn.addEventListener('click', () => window.browserAPI.resetZoom());
+    adblockBtn.addEventListener('click', () => window.browserAPI.togglePanel('adblock'));
+    bookmarkBtn.addEventListener('click', () => window.browserAPI.toggleBookmark());
+    screenshotBtn.addEventListener('click', () => window.browserAPI.openScreenshotMenu(anchorPos(screenshotBtn, true)));
+    darkWebBtn.addEventListener('click', () => window.browserAPI.toggleDarkWeb());
+    sidePanelBtn.addEventListener('click', () => {
+      const next = lastShellState && lastShellState.activePanel ? null : 'reading';
+      window.browserAPI.togglePanel(next);
+    });
+    extBtn.addEventListener('click', () => window.browserAPI.togglePanel('extensions'));
+    downloadsBtn.addEventListener('click', () => window.browserAPI.togglePanel('downloads'));
+    profileBtn.addEventListener('click', () => window.browserAPI.openProfileMenu(anchorPos(profileBtn, true)));
+    menuBtn.addEventListener('click', () => window.browserAPI.openMainMenu(anchorPos(menuBtn, true)));
+
+    // 側邊欄分頁切換
+    document.querySelectorAll('.side-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.panel;
+        if (lastShellState && lastShellState.activePanel === target) return;
+        window.browserAPI.togglePanel(target);
+      });
+    });
+    document.getElementById('closePanelBtn').addEventListener('click', () => window.browserAPI.togglePanel(null));
+
+    // 瀏覽器內建權限提示條事件
+    document.getElementById('permAllowBtn').addEventListener('click', () => {
+      window.browserAPI.respondPermission('allow', permRememberCheck.checked);
+    });
+    document.getElementById('permDenyBtn').addEventListener('click', () => {
+      window.browserAPI.respondPermission('deny', permRememberCheck.checked);
+    });
+    document.getElementById('permDismissBtn').addEventListener('click', () => {
+      window.browserAPI.respondPermission('deny', false);
+    });
+
+    // 狀態列快捷鈕
+    statusMobileBtn.addEventListener('click', () => window.browserAPI.toggleMobileMode());
+    statusIncognitoBtn.addEventListener('click', () => window.browserAPI.newIncognitoTab());
+
+    // 閱讀清單與筆記事件
+    document.getElementById('addReadingBtn').addEventListener('click', () => {
+      window.browserAPI.addCurrentToReadingList();
+    });
+    document.getElementById('insertUrlNoteBtn').addEventListener('click', () => {
+      if (!lastActiveUrl || lastActiveUrl === 'chrome://newtab') return;
+      const prefix = notesTextarea.value && !notesTextarea.value.endsWith('\n') ? '\n' : '';
+      notesTextarea.value += `${prefix}- ${lastActiveUrl}\n`;
+      window.browserAPI.saveNotes(notesTextarea.value);
+      notesSavedHint.textContent = '已自動儲存';
+    });
+    notesTextarea.addEventListener('input', () => {
+      notesSavedHint.textContent = '儲存中...';
+      clearTimeout(notesTimer);
+      notesTimer = setTimeout(() => {
+        window.browserAPI.saveNotes(notesTextarea.value);
+        notesSavedHint.textContent = `已儲存 · ${new Date().toLocaleTimeString('zh-TW', { hour12: false })}`;
+      }, 450);
+    });
+
+    document.getElementById('openBmManagerBtn').addEventListener('click', () => window.browserAPI.openInternalPage('bookmarks'));
+    document.getElementById('openHistoryPageBtn').addEventListener('click', () => window.browserAPI.openInternalPage('history'));
+    document.getElementById('openDownloadsPageBtn').addEventListener('click', () => window.browserAPI.openInternalPage('downloads'));
+
+    sideBmSearch.addEventListener('input', () => {
+      if (lastShellState) renderSideBookmarks(lastShellState.bookmarks || []);
+    });
+    async function createSideFolder() {
+      const title = sideNewFolderInput.value.trim();
+      if (!title) return;
+      const res = await window.browserAPI.addBookmarkFolder({ title, parentId: '' });
+      if (res && res.ok) {
+        sideNewFolderInput.value = '';
+        showShellToast(`已建立書籤群組「${title}」`);
+      }
+    }
+    sideNewFolderBtn.addEventListener('click', createSideFolder);
+    sideNewFolderInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') createSideFolder();
+    });
+    sideHistorySearch.addEventListener('input', () => {
+      if (lastShellState) renderSideHistory(lastShellState.recentHistory || []);
+    });
+
+    // 頁面內搜尋列事件
+    findInput.addEventListener('input', () => window.browserAPI.findQuery(findInput.value));
+    findInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') window.browserAPI.findNext(!e.shiftKey);
+      else if (e.key === 'Escape') window.browserAPI.findClose();
+    });
+    document.getElementById('findPrevBtn').addEventListener('click', () => window.browserAPI.findNext(false));
+    document.getElementById('findNextBtn').addEventListener('click', () => window.browserAPI.findNext(true));
+    document.getElementById('findCloseBtn').addEventListener('click', () => window.browserAPI.findClose());
+
+    // Omnibox
+    urlInput.addEventListener('focus', () => {
+      omnibox.classList.add('focused');
+      urlInput.select();
+      justFocusedOmnibox = true;
+    });
+    urlInput.addEventListener('mouseup', (e) => {
+      if (justFocusedOmnibox) {
+        e.preventDefault();
+        justFocusedOmnibox = false;
+      }
+    });
+    urlInput.addEventListener('blur', () => {
+      omnibox.classList.remove('focused');
+      justFocusedOmnibox = false;
+    });
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        window.browserAPI.go(urlInput.value);
+        urlInput.blur();
+      } else if (e.key === 'Escape') {
+        urlInput.value = lastActiveUrl === 'chrome://newtab' ? '' : lastActiveUrl;
+        urlInput.blur();
+      }
+    });
+
+    window.browserAPI.onFocusOmnibox(() => {
+      urlInput.focus();
+      urlInput.select();
+    });
+    window.browserAPI.onFocusFind(() => {
+      findInput.focus();
+      findInput.select();
+    });
+    window.browserAPI.onHoverUrl((url) => {
+      hoverUrlText.textContent = url || (lastActiveUrl ? lastActiveUrl : 'Portolan 就緒');
+    });
+    window.browserAPI.onToast((payload) => {
+      if (payload && payload.message) showShellToast(payload.message, payload.isError);
+    });
+
+    // 擴充功能與廣告攔截事件
+    document.getElementById('importCrxBtn').addEventListener('click', async () => {
+      const res = await window.browserAPI.importCrx();
+      if (!res.canceled) showStatus(extStatus, res.message, !res.ok);
+    });
+    document.getElementById('importFolderBtn').addEventListener('click', async () => {
+      const res = await window.browserAPI.importFolder();
+      if (!res.canceled) showStatus(extStatus, res.message, !res.ok);
+    });
+    adblockToggle.addEventListener('change', (e) => {
+      window.browserAPI.setAdblockEnabled(e.target.checked);
+    });
+    siteWhitelistBtn.addEventListener('click', async () => {
+      if (!lastActiveHost) return;
+      const res = await window.browserAPI.toggleAdblockWhitelist(lastActiveHost);
+      showStatus(adblockStatus, res.message, !res.ok);
+    });
+
+    async function handleAddDomain() {
+      const val = customDomainInput.value.trim();
+      if (!val) return;
+      const res = await window.browserAPI.addAdblockDomain(val);
+      showStatus(adblockStatus, res.message, !res.ok);
+      if (res.ok) customDomainInput.value = '';
+    }
+    document.getElementById('addDomainBtn').addEventListener('click', handleAddDomain);
+    customDomainInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleAddDomain();
+    });
+    document.getElementById('clearLogsBtn').addEventListener('click', () => {
+      window.browserAPI.clearAdblockLogs();
+    });
+
+    function createFolderIconNode() {
+      const span = document.createElement('span');
+      span.className = 'tab-favicon';
+      span.style.color = 'var(--accent)';
+      span.innerHTML = ICONS.folder;
+      return span;
+    }
+
+    function renderSideBookmarks(list) {
+      const q = sideBmSearch.value.trim().toLowerCase();
+      sideBmList.innerHTML = '';
+
+      if (q) {
+        const filtered = list.filter(
+          (b) => (b.title || '').toLowerCase().includes(q) || (b.url || '').toLowerCase().includes(q)
+        );
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'hint-box';
+          empty.textContent = '找不到符合的書籤或群組。';
+          sideBmList.appendChild(empty);
+          return;
+        }
+        filtered.forEach((bm) => {
+          const item = document.createElement('div');
+          item.className = 'card-item clickable';
+          item.title = bm.type === 'folder' ? `${bm.title}（右鍵顯示選項）` : `${bm.url}（右鍵顯示選項）`;
+          item.addEventListener('click', () => {
+            if (bm.type === 'folder') window.browserAPI.openInternalPage('bookmarks', `?folder=${encodeURIComponent(bm.id)}`);
+            else window.browserAPI.go(bm.url);
+          });
+          item.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            window.browserAPI.openBookmarkContextMenu(bm.id, { x: e.clientX, y: e.clientY });
+          });
+          item.appendChild(bm.type === 'folder' ? createFolderIconNode() : createFaviconNode(bm.favicon, false));
+          const meta = document.createElement('div');
+          meta.className = 'card-meta';
+          const name = document.createElement('div');
+          name.className = 'card-name';
+          name.textContent = bm.title;
+          const sub = document.createElement('div');
+          sub.className = 'card-sub';
+          sub.textContent = bm.type === 'folder' ? '書籤群組' : bm.url;
+          meta.appendChild(name);
+          meta.appendChild(sub);
+          item.appendChild(meta);
+          sideBmList.appendChild(item);
+        });
+        return;
+      }
+
+      const renderLevel = (parentId, container) => {
+        const items = list.filter((b) => (b.parentId || '') === parentId);
+        const folders = items.filter((b) => b.type === 'folder');
+        const links = items.filter((b) => b.type !== 'folder');
+
+        folders.forEach((f) => {
+          const wrap = document.createElement('div');
+          const count = list.filter((x) => (x.parentId || '') === f.id).length;
+          const head = document.createElement('div');
+          head.className = 'card-item clickable';
+          head.title = `${f.title}（點擊展開／收合，右鍵管理群組）`;
+          head.appendChild(createFolderIconNode());
+          const meta = document.createElement('div');
+          meta.className = 'card-meta';
+          const name = document.createElement('div');
+          name.className = 'card-name';
+          name.textContent = f.title;
+          const sub = document.createElement('div');
+          sub.className = 'card-sub';
+          sub.textContent = `${count} 個項目`;
+          meta.appendChild(name);
+          meta.appendChild(sub);
+          head.appendChild(meta);
+
+          const openAllBtn = document.createElement('button');
+          openAllBtn.className = 'action-btn compact';
+          openAllBtn.textContent = '全開';
+          openAllBtn.title = '在新分頁開啟此群組全部書籤';
+          openAllBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            window.browserAPI.openBookmarkFolderAll(f.id, false);
+          });
+          head.appendChild(openAllBtn);
+
+          const childrenBox = document.createElement('div');
+          childrenBox.className = 'side-folder-children' + (expandedSideFolders.has(f.id) ? ' open' : '');
+          renderLevel(f.id, childrenBox);
+          if (childrenBox.childElementCount === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'hint-box';
+            empty.textContent = '此群組尚無書籤。';
+            childrenBox.appendChild(empty);
+          }
+
+          head.addEventListener('click', () => {
+            if (expandedSideFolders.has(f.id)) expandedSideFolders.delete(f.id);
+            else expandedSideFolders.add(f.id);
+            childrenBox.classList.toggle('open', expandedSideFolders.has(f.id));
+          });
+          head.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            window.browserAPI.openBookmarkContextMenu(f.id, { x: e.clientX, y: e.clientY });
+          });
+
+          wrap.appendChild(head);
+          wrap.appendChild(childrenBox);
+          container.appendChild(wrap);
+        });
+
+        links.forEach((bm) => {
+          const item = document.createElement('div');
+          item.className = 'card-item clickable';
+          item.title = `${bm.url}（右鍵顯示選項）`;
+          item.addEventListener('click', () => window.browserAPI.go(bm.url));
+          item.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            window.browserAPI.openBookmarkContextMenu(bm.id, { x: e.clientX, y: e.clientY });
+          });
+          item.appendChild(createFaviconNode(bm.favicon, false));
+          const meta = document.createElement('div');
+          meta.className = 'card-meta';
+          const name = document.createElement('div');
+          name.className = 'card-name';
+          name.textContent = bm.title;
+          const sub = document.createElement('div');
+          sub.className = 'card-sub';
+          sub.textContent = bm.url;
+          meta.appendChild(name);
+          meta.appendChild(sub);
+          item.appendChild(meta);
+          container.appendChild(item);
+        });
+      };
+
+      if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'hint-box';
+        empty.textContent = '目前尚無書籤或群組。';
+        sideBmList.appendChild(empty);
+        return;
+      }
+      renderLevel('', sideBmList);
+    }
+
+    function renderSideHistory(list) {
+      const q = sideHistorySearch.value.trim().toLowerCase();
+      const filtered = q
+        ? list.filter((h) => (h.title || '').toLowerCase().includes(q) || (h.url || '').toLowerCase().includes(q))
+        : list;
+      sideHistoryList.innerHTML = '';
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'hint-box';
+        empty.textContent = q ? '找不到符合的紀錄。' : '目前尚無瀏覽紀錄。';
+        sideHistoryList.appendChild(empty);
+        return;
+      }
+      filtered.slice(0, 40).forEach((h) => {
+        const item = document.createElement('div');
+        item.className = 'card-item clickable';
+        item.title = h.url;
+        item.addEventListener('click', () => window.browserAPI.newTab(h.url));
+        const meta = document.createElement('div');
+        meta.className = 'card-meta';
+        const name = document.createElement('div');
+        name.className = 'card-name';
+        name.textContent = h.title || h.url;
+        const sub = document.createElement('div');
+        sub.className = 'card-sub';
+        sub.textContent = h.url;
+        meta.appendChild(name);
+        meta.appendChild(sub);
+        item.appendChild(meta);
+        sideHistoryList.appendChild(item);
+      });
+    }
+
+    // 狀態同步渲染
+    window.browserAPI.onStateUpdate((state) => {
+      lastShellState = state;
+      applyShellTheme(state);
+
+      document.body.classList.toggle('window-blurred', !state.isWindowFocused);
+      document.body.classList.toggle('no-bookmarks', !state.showBookmarksBar);
+      document.body.classList.toggle('no-status-bar', !state.showStatusBar);
+      document.body.classList.toggle('page-loading', Boolean(state.isLoading));
+
+      const isFindOpen = Boolean(state.findState && state.findState.open);
+      document.body.classList.toggle('find-open', isFindOpen);
+      if (lastFindOpen && !isFindOpen) findInput.value = '';
+      lastFindOpen = isFindOpen;
+
+      const hasPerm = Boolean(state.permissionPrompt);
+      document.body.classList.toggle('permission-open', hasPerm);
+      if (hasPerm) {
+        const p = state.permissionPrompt;
+        permText.innerHTML = '';
+        const originSpan = document.createElement('span');
+        originSpan.className = 'perm-origin';
+        originSpan.textContent = p.origin;
+        permText.appendChild(originSpan);
+        permText.appendChild(document.createTextNode(` 要求使用「${p.label}」權限`));
+        permRememberCheck.checked = true;
+      }
+
+      const hasCws = Boolean(state.cwsPrompt);
+      currentCwsPrompt = state.cwsPrompt || null;
+      document.body.classList.toggle('cws-open', hasCws);
+      if (hasCws && !isInstallingCws) {
+        const cleanTitle = (state.cwsPrompt.title || 'Chrome 擴充功能').replace(/\s*-\s*Chrome.*$/i, '').slice(0, 36);
+        cwsBarText.textContent = state.cwsPrompt.installed
+          ? `「${cleanTitle}」已安裝於 Portolan 攜帶擴充目錄`
+          : `偵測到 Chrome 商店擴充「${cleanTitle}」`;
+        cwsInstallBtn.textContent = state.cwsPrompt.installed ? '開啟擴充管理' : '一鍵安裝至 Portolan';
+      }
+
+      const topBarHeight =
+        86 +
+        (state.showBookmarksBar ? 34 : 0) +
+        (isFindOpen ? 42 : 0) +
+        (hasPerm ? 46 : 0) +
+        (hasCws ? 44 : 0);
+      document.documentElement.style.setProperty('--top-bar-height', `${topBarHeight}px`);
+      document.documentElement.style.setProperty('--bottom-bar-height', state.showStatusBar ? '26px' : '0px');
+
+      if (state.findState) {
+        findCount.textContent = `${state.findState.activeMatch}/${state.findState.totalMatches}`;
+      }
+
+      // 1. 分頁列（支援群組、無痕、休眠、釘選、音訊靜音與拖曳排序）
+      const tabsKey = JSON.stringify([
+        state.tabs.map((t) => [t.id, t.title, t.favicon, t.isLoading, t.pinned, t.groupId, t.isIncognito, t.isSleeping, t.isAudible, t.isMuted]),
+        state.tabGroups || []
+      ]) + '|' + state.activeTabId;
+
+      if (tabsKey !== lastTabsKey) {
+        const activeChanged = state.activeTabId !== lastActiveTabId;
+        lastTabsKey = tabsKey;
+        lastActiveTabId = state.activeTabId;
+        tabsStrip.innerHTML = '';
+
+        const groupMap = new Map((state.tabGroups || []).map((g) => [g.id, g]));
+        const renderedGroups = new Set();
+        let activeEl = null;
+
+        state.tabs.forEach((tab) => {
+          const grp = tab.groupId ? groupMap.get(tab.groupId) : null;
+          if (grp && !renderedGroups.has(grp.id)) {
+            renderedGroups.add(grp.id);
+            const pill = document.createElement('button');
+            pill.className = 'tab-group-pill';
+            pill.style.background = grp.hex || '#4c8df6';
+            pill.title = `${grp.title}（點擊折疊／展開，右鍵管理）`;
+            const count = state.tabs.filter((x) => x.groupId === grp.id).length;
+            pill.textContent = grp.collapsed ? `${grp.title} (${count})` : grp.title;
+            pill.addEventListener('click', () => window.browserAPI.toggleTabGroup(grp.id));
+            pill.addEventListener('contextmenu', (e) => {
+              e.preventDefault();
+              window.browserAPI.openTabGroupMenu(grp.id, { x: e.clientX, y: e.clientY });
+            });
+            tabsStrip.appendChild(pill);
+          }
+
+          if (grp && grp.collapsed && tab.id !== state.activeTabId) {
+            return;
+          }
+
+          const isNew = !knownTabIds.has(tab.id);
+          const el = document.createElement('div');
+          el.className =
+            'tab' +
+            (tab.id === state.activeTabId ? ' active' : '') +
+            (tab.pinned ? ' pinned' : '') +
+            (tab.isSleeping ? ' sleeping' : '') +
+            (isNew ? ' entering' : '');
+          el.title = [
+            tab.isIncognito ? '[無痕]' : '',
+            tab.isSleeping ? '[休眠]' : '',
+            tab.title
+          ].filter(Boolean).join(' ');
+          el.draggable = true;
+
+          el.addEventListener('dragstart', (e) => {
+            draggingTabId = tab.id;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(tab.id));
+          });
+          el.addEventListener('dragover', (e) => {
+            if (draggingTabId !== null && draggingTabId !== tab.id) {
+              e.preventDefault();
+              el.classList.add('drag-over');
+            } else if (hasExternalTextDrag(e)) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+              el.classList.add('drop-target-active');
+            }
+          });
+          el.addEventListener('dragleave', () => {
+            el.classList.remove('drag-over');
+            el.classList.remove('drop-target-active');
+          });
+          el.addEventListener('drop', (e) => {
+            e.preventDefault();
+            el.classList.remove('drag-over');
+            el.classList.remove('drop-target-active');
+            if (draggingTabId !== null && draggingTabId !== tab.id) {
+              window.browserAPI.reorderTab(draggingTabId, tab.id);
+              draggingTabId = null;
+              return;
+            }
+            const dropped = extractDroppedQuery(e);
+            if (dropped) {
+              e.stopPropagation();
+              window.browserAPI.navigateTabById(tab.id, dropped);
+            }
+            draggingTabId = null;
+          });
+          el.addEventListener('dragend', () => {
+            draggingTabId = null;
+            tabsStrip.querySelectorAll('.drag-over').forEach((n) => n.classList.remove('drag-over'));
+          });
+
+          el.addEventListener('click', () => window.browserAPI.switchTab(tab.id));
+          el.addEventListener('auxclick', (e) => {
+            if (e.button === 1 && !tab.pinned) {
+              e.preventDefault();
+              window.browserAPI.closeTab(tab.id);
+            }
+          });
+          el.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            window.browserAPI.openTabContextMenu(tab.id, { x: e.clientX, y: e.clientY });
+          });
+
+          if (grp) {
+            const line = document.createElement('span');
+            line.className = 'tab-group-underline';
+            line.style.background = grp.hex || '#4c8df6';
+            el.appendChild(line);
+          }
+
+          if (tab.isIncognito) {
+            const dot = document.createElement('span');
+            dot.className = 'tab-incognito-dot';
+            dot.title = '無痕分頁';
+            el.appendChild(dot);
+          }
+
+          el.appendChild(createFaviconNode(tab.favicon, tab.isLoading));
+
+          if (!tab.pinned) {
+            const titleSpan = document.createElement('span');
+            titleSpan.className = 'tab-title';
+            titleSpan.textContent = tab.title;
+            el.appendChild(titleSpan);
+
+            if (tab.isAudible || tab.isMuted) {
+              const audioBtn = document.createElement('button');
+              audioBtn.className = 'tab-audio-btn' + (tab.isMuted ? ' muted' : '');
+              audioBtn.title = tab.isMuted ? '取消靜音' : '將分頁靜音';
+              audioBtn.innerHTML = tab.isMuted ? ICONS.volumeOff : ICONS.volumeOn;
+              audioBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                window.browserAPI.toggleMuteTab(tab.id);
+              });
+              el.appendChild(audioBtn);
+            }
+
+            const closeBtn = document.createElement('button');
+            closeBtn.className = 'tab-close';
+            closeBtn.title = '關閉分頁';
+            closeBtn.innerHTML = ICONS.closeSmall;
+            closeBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              window.browserAPI.closeTab(tab.id);
+            });
+            el.appendChild(closeBtn);
+          }
+
+          const sep = document.createElement('span');
+          sep.className = 'tab-sep';
+          el.appendChild(sep);
+
+          if (tab.id === state.activeTabId) activeEl = el;
+          tabsStrip.appendChild(el);
+        });
+
+        knownTabIds = new Set(state.tabs.map((t) => t.id));
+        if (activeChanged && activeEl) {
+          activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+        }
+      }
+
+      // 2. 導覽列與 Omnibox
+      const currentUrl = state.activeUrl || '';
+      lastActiveUrl = currentUrl;
+      lastActiveHost = state.activeHost || '';
+      if (document.activeElement !== urlInput) {
+        urlInput.value = currentUrl === 'chrome://newtab' ? '' : currentUrl;
+      }
+
+      const isInsecureHttp = currentUrl.startsWith('http://');
+      const isIncognito = Boolean(state.activeIsIncognito);
+      siteInfoBtn.classList.toggle('insecure', !isIncognito && isInsecureHttp);
+      siteInfoBtn.classList.toggle('incognito', isIncognito);
+      siteInfoIcon.innerHTML = isIncognito ? ICONS.incognito : isInsecureHttp ? ICONS.warning : ICONS.tune;
+      siteInfoIcon.style.display = 'flex';
+      siteInfoLabel.textContent = isIncognito ? '無痕' : isInsecureHttp ? '不安全' : '';
+
+      const zoomPct = Math.round((state.activeZoomFactor || 1) * 100);
+      zoomBtn.textContent = `${zoomPct}%`;
+      zoomBtn.classList.toggle('show', zoomPct !== 100);
+
+      backBtn.disabled = !state.canGoBack;
+      forwardBtn.disabled = !state.canGoForward;
+      reloadBtn.innerHTML = state.isLoading ? ICONS.stop : ICONS.reload;
+      reloadBtn.title = state.isLoading ? '停止載入' : '重新整理 (Ctrl+R)';
+
+      darkWebBtn.classList.toggle('panel-active', Boolean(state.activeForceDark));
+      sidePanelBtn.classList.toggle('panel-active', Boolean(state.activePanel));
+      statusMobileBtn.classList.toggle('active', Boolean(state.activeMobileMode));
+
+      bookmarkBtn.innerHTML = state.isBookmarked ? ICONS.starFilled : ICONS.starOutline;
+      bookmarkBtn.classList.toggle('bookmarked', state.isBookmarked);
+      bookmarkBtn.style.visibility = currentUrl.startsWith('chrome://') ? 'hidden' : 'visible';
+
+      const siteWhitelisted = Boolean(state.isSiteWhitelisted);
+      adblockBtn.classList.toggle('panel-active', state.activePanel === 'adblock');
+      adblockBtn.classList.toggle('shield-off', !state.adblock.enabled);
+      adblockBtn.classList.toggle('shield-paused', state.adblock.enabled && siteWhitelisted);
+      adblockBtn.classList.toggle('shield-active', state.adblock.enabled && !siteWhitelisted && state.activeBlockedCount > 0);
+      adblockBadge.textContent = !state.adblock.enabled
+        ? 'OFF'
+        : siteWhitelisted
+          ? '白'
+          : state.activeBlockedCount > 0
+            ? String(state.activeBlockedCount)
+            : '';
+
+      extBtn.classList.toggle('panel-active', state.activePanel === 'extensions');
+      extBadge.textContent = String(state.extensions.length);
+      extBadge.classList.toggle('show', state.extensions.length > 0);
+
+      downloadsBtn.classList.toggle('panel-active', state.activePanel === 'downloads');
+      dlBadge.textContent = String(state.activeDownloadCount || 0);
+      dlBadge.classList.toggle('show', (state.activeDownloadCount || 0) > 0);
+
+      profileBtn.title = `Portolan 隔離設定檔\n${state.userDataDir}`;
+
+      // 狀態列摘要
+      const tabSummaryParts = [`${state.tabs.length} 個分頁`];
+      if (state.sleepingCount > 0) tabSummaryParts.push(`${state.sleepingCount} 個休眠`);
+      statusTabSummary.textContent = tabSummaryParts.join(' · ');
+
+      // 3. 統一側邊欄狀態
+      const panelOpen = Boolean(state.activePanel);
+      sidePanelHost.classList.toggle('open', panelOpen);
+      document.querySelectorAll('.side-tab-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.panel === state.activePanel);
+      });
+      document.querySelectorAll('.panel-pane').forEach((p) => {
+        p.classList.toggle('active', p.id === `pane-${state.activePanel}`);
+      });
+
+      if (!notesInitialized && state.notes && typeof state.notes.content === 'string') {
+        notesInitialized = true;
+        notesTextarea.value = state.notes.content;
+      }
+
+      // 4. 書籤列（根目錄書籤與書籤群組，支援點擊展開群組、中鍵全開、拖曳歸類）
+      const bookmarksKey = JSON.stringify(state.bookmarks);
+      if (bookmarksKey !== lastBookmarksKey) {
+        lastBookmarksKey = bookmarksKey;
+        bookmarksList.innerHTML = '';
+        const rootItems = state.bookmarks.filter((b) => !(b.parentId || ''));
+        rootItems.forEach((bm) => {
+          const btn = document.createElement('button');
+          const isFolder = bm.type === 'folder';
+          btn.className = 'bookmark-item' + (isFolder ? ' folder-item' : '');
+          btn.dataset.bmId = bm.id;
+          btn.draggable = true;
+
+          if (isFolder) {
+            const count = state.bookmarks.filter((x) => (x.parentId || '') === bm.id).length;
+            btn.title = `書籤群組：${bm.title}（${count} 個項目；點擊展開，中鍵全開，右鍵管理）`;
+            btn.appendChild(createFolderIconNode());
+            const span = document.createElement('span');
+            span.className = 'bm-title';
+            span.textContent = bm.title;
+            btn.appendChild(span);
+
+            btn.addEventListener('click', () => window.browserAPI.openBookmarkFolderMenu(bm.id, anchorPos(btn)));
+            btn.addEventListener('auxclick', (e) => {
+              if (e.button === 1) {
+                e.preventDefault();
+                window.browserAPI.openBookmarkFolderAll(bm.id, false);
+              }
+            });
+            btn.addEventListener('dragover', (e) => {
+              if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
+                e.preventDefault();
+                btn.classList.add('drop-target-active');
+              } else if (hasExternalTextDrag(e)) {
+                e.preventDefault();
+                e.stopPropagation();
+                btn.classList.add('drop-target-active');
+              }
+            });
+            btn.addEventListener('dragleave', () => btn.classList.remove('drop-target-active'));
+            btn.addEventListener('drop', (e) => {
+              btn.classList.remove('drop-target-active');
+              if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.browserAPI.moveBookmarkToFolder(draggingBookmarkId, bm.id);
+                draggingBookmarkId = null;
+                showShellToast(`已移入書籤群組「${bm.title}」`);
+                return;
+              }
+              const dropped = extractDroppedQuery(e);
+              if (dropped && /^https?:\/\//i.test(dropped)) {
+                e.preventDefault();
+                e.stopPropagation();
+                let title = dropped;
+                try { title = new URL(dropped).hostname; } catch {}
+                window.browserAPI.addQuickBookmark({ title, url: dropped, parentId: bm.id });
+              }
+            });
+          } else {
+            btn.title = `${bm.title}\n${bm.url}（可拖曳至其他書籤合併成資料夾，或拖入現有資料夾）`;
+            btn.appendChild(createFaviconNode(bm.favicon, false));
+            const span = document.createElement('span');
+            span.className = 'bm-title';
+            span.textContent = bm.title;
+            btn.appendChild(span);
+            btn.addEventListener('click', () => window.browserAPI.go(bm.url));
+            btn.addEventListener('auxclick', (e) => {
+              if (e.button === 1) {
+                e.preventDefault();
+                window.browserAPI.newTab(bm.url);
+              }
+            });
+            // 將另一個書籤拖曳到這個書籤上 -> 自動建立資料夾並同時收入兩者
+            btn.addEventListener('dragover', (e) => {
+              if (draggingBookmarkId && !draggingBookmarkIsFolder && draggingBookmarkId !== bm.id) {
+                e.preventDefault();
+                e.stopPropagation();
+                btn.classList.add('drop-merge-active');
+              }
+            });
+            btn.addEventListener('dragleave', () => btn.classList.remove('drop-merge-active'));
+            btn.addEventListener('drop', (e) => {
+              btn.classList.remove('drop-merge-active');
+              if (draggingBookmarkId && !draggingBookmarkIsFolder && draggingBookmarkId !== bm.id) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.browserAPI.groupBookmarksIntoFolder(draggingBookmarkId, bm.id);
+                draggingBookmarkId = null;
+                draggingBookmarkIsFolder = false;
+              }
+            });
+          }
+
+          btn.addEventListener('dragstart', (e) => {
+            draggingBookmarkId = bm.id;
+            draggingBookmarkIsFolder = isFolder;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', bm.url || bm.title);
+          });
+          btn.addEventListener('dragend', () => {
+            draggingBookmarkId = null;
+            draggingBookmarkIsFolder = false;
+            bookmarksList.querySelectorAll('.drop-target-active, .drop-merge-active').forEach((n) => {
+              n.classList.remove('drop-target-active');
+              n.classList.remove('drop-merge-active');
+            });
+          });
+          btn.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            window.browserAPI.openBookmarkContextMenu(bm.id, { x: e.clientX, y: e.clientY });
+          });
+          bookmarksList.appendChild(btn);
+        });
+        requestAnimationFrame(updateBookmarksOverflow);
+        renderSideBookmarks(state.bookmarks);
+      }
+
+      // 5. 閱讀清單
+      const readingKey = JSON.stringify(state.readingList || []);
+      if (readingKey !== lastReadingKey) {
+        lastReadingKey = readingKey;
+        readingListContainer.innerHTML = '';
+        const rList = state.readingList || [];
+        if (rList.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'hint-box';
+          empty.textContent = '尚無待讀項目。點擊上方「加入目前分頁」保存文章稍後閱讀。';
+          readingListContainer.appendChild(empty);
+        } else {
+          rList.forEach((r) => {
+            const item = document.createElement('div');
+            item.className = 'card-item';
+            const meta = document.createElement('div');
+            meta.className = 'card-meta';
+            meta.style.cursor = 'pointer';
+            meta.addEventListener('click', () => window.browserAPI.newTab(r.url));
+            const name = document.createElement('div');
+            name.className = 'card-name' + (r.read ? ' read-done' : '');
+            name.textContent = r.title;
+            const sub = document.createElement('div');
+            sub.className = 'card-sub';
+            sub.textContent = r.url;
+            meta.appendChild(name);
+            meta.appendChild(sub);
+
+            const actions = document.createElement('div');
+            actions.className = 'card-actions';
+            const readBtn = document.createElement('button');
+            readBtn.className = 'action-btn compact';
+            readBtn.textContent = r.read ? '未讀' : '已讀';
+            readBtn.addEventListener('click', () => window.browserAPI.toggleReadingItem(r.id));
+            const delBtn = document.createElement('button');
+            delBtn.className = 'action-btn danger';
+            delBtn.textContent = '移除';
+            delBtn.addEventListener('click', () => window.browserAPI.deleteReadingItem(r.id));
+            actions.appendChild(readBtn);
+            actions.appendChild(delBtn);
+
+            item.appendChild(meta);
+            item.appendChild(actions);
+            readingListContainer.appendChild(item);
+          });
+        }
+      }
+
+      // 6. 側邊歷史紀錄
+      const historyKey = JSON.stringify((state.recentHistory || []).slice(0, 30));
+      if (historyKey !== lastHistoryKey) {
+        lastHistoryKey = historyKey;
+        renderSideHistory(state.recentHistory || []);
+      }
+
+      // 7. 側邊下載列表
+      const dlKey = JSON.stringify(state.downloads || []);
+      if (dlKey !== lastDownloadsKey) {
+        lastDownloadsKey = dlKey;
+        sideDownloadsList.innerHTML = '';
+        const dList = state.downloads || [];
+        if (dList.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'hint-box';
+          empty.textContent = '目前尚無下載項目。';
+          sideDownloadsList.appendChild(empty);
+        } else {
+          dList.slice(0, 20).forEach((d) => {
+            const item = document.createElement('div');
+            item.className = 'card-item';
+            const meta = document.createElement('div');
+            meta.className = 'card-meta';
+            const name = document.createElement('div');
+            name.className = 'card-name';
+            name.textContent = d.filename;
+            const pct = d.totalBytes > 0 ? Math.min(100, Math.round((d.receivedBytes / d.totalBytes) * 100)) : 0;
+            const sub = document.createElement('div');
+            sub.className = 'card-sub';
+            sub.textContent = d.state === 'completed' ? '已完成' : d.state === 'progressing' ? `下載中 ${pct}%` : d.state;
+            meta.appendChild(name);
+            meta.appendChild(sub);
+            if (d.state === 'progressing') {
+              const bar = document.createElement('div');
+              bar.className = 'mini-progress';
+              const fill = document.createElement('div');
+              fill.className = 'mini-progress-fill';
+              fill.style.width = `${pct}%`;
+              bar.appendChild(fill);
+              meta.appendChild(bar);
+            }
+            const actions = document.createElement('div');
+            actions.className = 'card-actions';
+            if (d.state === 'completed') {
+              const showBtn = document.createElement('button');
+              showBtn.className = 'action-btn compact';
+              showBtn.textContent = '位置';
+              showBtn.addEventListener('click', () => window.browserAPI.downloadAction(d.id, 'show'));
+              actions.appendChild(showBtn);
+            }
+            item.appendChild(meta);
+            item.appendChild(actions);
+            sideDownloadsList.appendChild(item);
+          });
+        }
+      }
+
+      // 8. 擴充功能側邊面板
+      const extKey = JSON.stringify(state.extensions) + '|' + state.extensionsDir;
+      if (extKey !== lastExtKey) {
+        lastExtKey = extKey;
+        extList.innerHTML = '';
+        if (state.extensions.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'hint-box';
+          empty.textContent = '尚未載入擴充功能。可點上方按鈕匯入 .crx / .zip 或含 manifest.json 的資料夾。';
+          extList.appendChild(empty);
+        } else {
+          state.extensions.forEach((ext) => {
+            const item = document.createElement('div');
+            item.className = 'card-item';
+            const meta = document.createElement('div');
+            meta.className = 'card-meta';
+            const name = document.createElement('div');
+            name.className = 'card-name';
+            name.textContent = ext.name;
+            const sub = document.createElement('div');
+            sub.className = 'card-sub';
+            sub.textContent = ext.description ? `v${ext.version} · ${ext.description}` : `v${ext.version} · ${ext.id}`;
+            meta.appendChild(name);
+            meta.appendChild(sub);
+
+            if (Array.isArray(ext.unsupportedApis) && ext.unsupportedApis.length > 0) {
+              const warn = document.createElement('div');
+              warn.className = 'card-warn';
+              warn.textContent = `相容性提醒：此擴充宣告了 Electron 未支援的 API (${ext.unsupportedApis.join(', ')})，部分功能可能受限。`;
+              meta.appendChild(warn);
+            }
+
+            const actions = document.createElement('div');
+            actions.className = 'card-actions';
+            const openUrl = ext.popupUrl || ext.optionsUrl;
+            if (openUrl) {
+              const openBtn = document.createElement('button');
+              openBtn.className = 'action-btn compact';
+              openBtn.textContent = ext.popupUrl ? '開啟' : '選項';
+              openBtn.addEventListener('click', () => window.browserAPI.newTab(openUrl));
+              actions.appendChild(openBtn);
+            }
+            const delBtn = document.createElement('button');
+            delBtn.className = 'action-btn danger';
+            delBtn.textContent = '移除';
+            delBtn.addEventListener('click', () => window.browserAPI.removeExtension(ext.id));
+            actions.appendChild(delBtn);
+
+            item.appendChild(meta);
+            item.appendChild(actions);
+            extList.appendChild(item);
+          });
+        }
+        extDirHint.textContent = `攜帶存放路徑：${state.extensionsDir}`;
+      }
+
+      // 9. 廣告攔截側邊面板
+      const abKey = JSON.stringify(state.adblock) + '|' + state.activeBlockedCount + '|' + state.activeHost + '|' + siteWhitelisted;
+      if (abKey !== lastAdblockKey) {
+        lastAdblockKey = abKey;
+        adblockToggle.checked = state.adblock.enabled;
+        tabBlockedNum.textContent = String(state.activeBlockedCount);
+        totalBlockedNum.textContent = String(state.adblock.totalBlocked);
+
+        if (state.activeHost) {
+          siteWhitelistRow.style.display = 'flex';
+          siteWhitelistHost.textContent = state.activeHost;
+          siteWhitelistDesc.textContent = siteWhitelisted ? '已加入白名單（略過攔截）' : '目前啟用攔截';
+          siteWhitelistBtn.textContent = siteWhitelisted ? '恢復攔截' : '暫停此站';
+        } else {
+          siteWhitelistRow.style.display = 'none';
+        }
+
+        whitelistDomainList.innerHTML = '';
+        const wl = state.adblock.whitelistDomains || [];
+        if (wl.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'hint-box';
+          empty.textContent = '尚無白名單網站。若某網站因攔截異常，可於上方點「暫停此站」。';
+          whitelistDomainList.appendChild(empty);
+        } else {
+          wl.forEach((domain) => {
+            const item = document.createElement('div');
+            item.className = 'card-item';
+            const name = document.createElement('span');
+            name.className = 'card-name';
+            name.textContent = domain;
+            const delBtn = document.createElement('button');
+            delBtn.className = 'action-btn danger';
+            delBtn.textContent = '移除';
+            delBtn.addEventListener('click', () => window.browserAPI.removeAdblockWhitelist(domain));
+            item.appendChild(name);
+            item.appendChild(delBtn);
+            whitelistDomainList.appendChild(item);
+          });
+        }
+
+        customDomainList.innerHTML = '';
+        if (state.adblock.customDomains.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'hint-box';
+          empty.textContent = `已內建 ${state.adblock.builtinCount} 個常見廣告與追蹤器規則；上方可額外新增自訂網域。`;
+          customDomainList.appendChild(empty);
+        } else {
+          state.adblock.customDomains.forEach((domain) => {
+            const item = document.createElement('div');
+            item.className = 'card-item';
+            const name = document.createElement('span');
+            name.className = 'card-name';
+            name.textContent = domain;
+            const delBtn = document.createElement('button');
+            delBtn.className = 'action-btn danger';
+            delBtn.textContent = '刪除';
+            delBtn.addEventListener('click', () => window.browserAPI.removeAdblockDomain(domain));
+            item.appendChild(name);
+            item.appendChild(delBtn);
+            customDomainList.appendChild(item);
+          });
+        }
+
+        blockedLogList.innerHTML = '';
+        if (state.adblock.recentBlocked.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'hint-box';
+          empty.textContent = '尚無攔截紀錄。';
+          blockedLogList.appendChild(empty);
+        } else {
+          state.adblock.recentBlocked.forEach((log) => {
+            const item = document.createElement('div');
+            item.className = 'card-item';
+            item.title = log.url;
+            const meta = document.createElement('div');
+            meta.className = 'card-meta';
+            const name = document.createElement('div');
+            name.className = 'card-name';
+            name.textContent = log.host;
+            const sub = document.createElement('div');
+            sub.className = 'card-sub';
+            sub.textContent = `${log.time} · ${log.type}`;
+            meta.appendChild(name);
+            meta.appendChild(sub);
+            item.appendChild(meta);
+            blockedLogList.appendChild(item);
+          });
+        }
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      applyShellTheme(null);
+      window.browserAPI.init();
+    });
+  </script>
+</body>
+</html>

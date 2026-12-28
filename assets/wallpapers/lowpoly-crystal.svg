@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <rect width="1920" height="1080" fill="#0f172a"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <polygon points="0,0 480,0 320,380 0,260" fill="#1e293b"/>
+    <polygon points="480,0 980,0 760,340 320,380" fill="#172554"/>
+    <polygon points="980,0 1480,0 1260,390 760,340" fill="#1e3a8a"/>
+    <polygon points="1480,0 1920,0 1920,320 1260,390" fill="#1d4ed8" fill-opacity="0.55"/>
+    <polygon points="0,260 320,380 210,740 0,680" fill="#0f172a"/>
+    <polygon points="320,380 760,340 620,720 210,740" fill="#1e293b"/>
+    <polygon points="760,340 1260,390 1080,760 620,720" fill="#172554"/>
+    <polygon points="1260,390 1920,320 1640,740 1080,760" fill="#1e40af" fill-opacity="0.7"/>
+    <polygon points="1920,320 1920,820 1640,740" fill="#0c4a6e"/>
+    <polygon points="0,680 210,740 420,1080 0,1080" fill="#111827"/>
+    <polygon points="210,740 620,720 840,1080 420,1080" fill="#0f172a"/>
+    <polygon points="620,720 1080,760 1280,1080 840,1080" fill="#1e293b"/>
+    <polygon points="1080,760 1640,740 1760,1080 1280,1080" fill="#172554"/>
+    <polygon points="1640,740 1920,820 1920,1080 1760,1080" fill="#1e3a8a"/>
+  </g>
+</svg>

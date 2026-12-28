@@ -1,0 +1,66 @@
+{
+  "name": "portolan",
+  "version": "1.3.0",
+  "description": "Portolan — A lightweight portable Chromium-based browser with extensions, adblock & chrome web store support",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win-dir": "electron-builder --win dir",
+    "build:win-zip": "electron-builder --win zip",
+    "build:win-exe": "electron-builder --win portable",
+    "build:mac": "electron-builder --mac zip"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.custom.portolan",
+    "productName": "Portolan",
+    "asar": false,
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "extensions.js",
+      "adblock.js",
+      "index.html",
+      "package.json",
+      "assets/**/*",
+      "!assets/source.png",
+      "store.js",
+      "internal-preload.js",
+      "internal.html"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": true,
+      "artifactName": "Portolan-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Portolan-${version}-${arch}.exe"
+    },
+    "mac": {
+      "target": [
+        "zip"
+      ]
+    }
+  },
+  "allowScripts": {
+    "electron@35.7.5": true
+  }
+}

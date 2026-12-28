@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="sea" cx="35%" cy="30%" r="85%">
+      <stop offset="0%" stop-color="#13344c"/>
+      <stop offset="55%" stop-color="#0a1f33"/>
+      <stop offset="100%" stop-color="#06121f"/>
+    </radialGradient>
+    <linearGradient id="lineG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.32"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sea)"/>
+  <g fill="none" stroke="url(#lineG)" stroke-width="1.4">
+    <path d="M-100,220 C240,120 420,380 780,290 C1140,200 1320,40 1660,160 C1820,220 1960,160 2060,120"/>
+    <path d="M-100,300 C260,190 440,450 810,360 C1180,270 1360,110 1700,240 C1840,295 1960,240 2060,200"/>
+    <path d="M-100,380 C280,260 470,520 840,430 C1210,340 1400,190 1740,320 C1860,365 1980,320 2060,280"/>
+    <path d="M-100,460 C300,330 500,590 870,500 C1240,410 1440,270 1780,400 C1880,440 1980,400 2060,360"/>
+    <path d="M-100,540 C320,410 530,660 900,570 C1270,480 1480,350 1820,480 C1900,515 2000,480 2060,440"/>
+    <path d="M-100,630 C350,500 560,740 930,650 C1300,560 1520,430 1860,570 C1930,600 2010,565 2060,530"/>
+    <path d="M-100,720 C380,590 590,820 960,730 C1330,640 1560,520 1900,660 C1960,685 2020,655 2060,625"/>
+    <path d="M-100,820 C410,690 620,910 990,820 C1360,730 1600,620 1940,760"/>
+    <path d="M-100,920 C440,790 660,1000 1030,910 C1400,820 1640,720 1980,860"/>
+    <circle cx="1480" cy="240" r="180" stroke-opacity="0.22"/>
+    <circle cx="1480" cy="240" r="280" stroke-opacity="0.14"/>
+    <circle cx="1480" cy="240" r="390" stroke-opacity="0.09"/>
+    <circle cx="360" cy="860" r="220" stroke-opacity="0.16"/>
+    <circle cx="360" cy="860" r="340" stroke-opacity="0.1"/>
+  </g>
+</svg>

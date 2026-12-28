@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Build outputs (distributed via GitHub Releases)
+dist/
+
+# Portable browser user data (cookies, cache, history, bookmarks, extensions, settings)
+UserData/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
