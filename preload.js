@@ -72,11 +72,17 @@ contextBridge.exposeInMainWorld('browserAPI', {
 
   // 廣告攔截
   setAdblockEnabled: (enabled) => ipcRenderer.send('adblock:toggle', enabled),
+  setAdblockCosmeticEnabled: (enabled) => ipcRenderer.send('adblock:toggle-cosmetic', enabled),
+  updateAdblockEngine: () => ipcRenderer.invoke('adblock:update-engine'),
   addAdblockDomain: (domain) => ipcRenderer.invoke('adblock:add-domain', domain),
   removeAdblockDomain: (domain) => ipcRenderer.send('adblock:remove-domain', domain),
   toggleAdblockWhitelist: (host) => ipcRenderer.invoke('adblock:toggle-whitelist', host),
   removeAdblockWhitelist: (domain) => ipcRenderer.send('adblock:remove-whitelist', domain),
   clearAdblockLogs: () => ipcRenderer.send('adblock:clear-logs'),
+
+  // GitHub 自動更新
+  applyUpdate: () => ipcRenderer.invoke('updater:apply'),
+  dismissUpdate: () => ipcRenderer.send('updater:dismiss'),
 
   onStateUpdate: (callback) => {
     ipcRenderer.on('browser:state', (_event, state) => callback(state));

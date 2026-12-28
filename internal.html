@@ -1219,12 +1219,62 @@
         </div>
 
         <div class="card">
-          <div class="card-header">關於 Portolan</div>
+          <div class="card-header">
+            <span>雲端同步（GitHub Private Gist）</span>
+            <span id="syncStatusBadge" class="tag">未設定</span>
+          </div>
+          <div class="setting-row col">
+            <div>
+              <div class="setting-label">同步 UserData（書籤與資料夾、上次分頁、設定、閱讀清單與筆記）</div>
+              <div class="setting-desc">透過 GitHub 私密 Gist 加密連線同步；Token 僅需勾選「gist」權限，留空 Gist ID 將自動建立或偵測既有私密 Gist</div>
+            </div>
+            <div class="toolbar-row">
+              <input type="password" class="text-input" id="syncTokenInput" placeholder="輸入 GitHub Personal Access Token (ghp_...)" style="flex:1;min-width:220px;" />
+              <input type="text" class="text-input" id="syncGistIdInput" placeholder="Private Gist ID（選填，留空自動建立）" style="flex:1;min-width:200px;" />
+              <button class="btn primary" id="saveSyncConfigBtn">儲存設定</button>
+              <button class="btn danger sm" id="clearSyncConfigBtn">解除連結</button>
+            </div>
+            <div class="toolbar-row" style="gap:14px;font-size:12.5px;">
+              <label class="check-row"><input type="checkbox" id="syncBmCheck" checked /> 書籤與資料夾</label>
+              <label class="check-row"><input type="checkbox" id="syncSessCheck" checked /> 上次開啟分頁</label>
+              <label class="check-row"><input type="checkbox" id="syncSetCheck" checked /> 外觀與設定</label>
+              <label class="check-row"><input type="checkbox" id="syncRlCheck" checked /> 閱讀清單</label>
+              <label class="check-row"><input type="checkbox" id="syncNotesCheck" checked /> 隨身筆記</label>
+              <label class="check-row"><input type="checkbox" id="syncAbCheck" checked /> 廣告黑白名單</label>
+              <label class="check-row"><input type="checkbox" id="syncPermCheck" checked /> 網站權限</label>
+            </div>
+            <div class="toolbar-row">
+              <button class="btn primary" id="syncPushBtn">立即上傳同步至 Private Gist</button>
+              <button class="btn" id="syncPullTabsBtn">從雲端還原（含開啟同步分頁）</button>
+              <button class="btn" id="syncPullDataBtn">僅還原資料（不開分頁）</button>
+              <button class="btn sm" id="openGistUrlBtn" style="display:none;">檢視 Private Gist</button>
+            </div>
+            <div class="setting-desc" id="syncMetaDesc">尚未執行同步</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">多媒體編解碼器支援檢測</div>
+          <div class="setting-row col">
+            <div class="setting-desc">即時檢測目前 Chromium 內核與系統媒體引擎支援的主流視訊／音訊格式（註：不含授權受限之 Widevine DRM）</div>
+            <div class="toolbar-row" id="codecBadgesBox" style="gap:6px;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>關於 Portolan 與 GitHub 熱更新</span>
+            <div class="toolbar-row">
+              <button class="btn sm" id="checkUpdateBtn">檢查 GitHub 更新</button>
+              <button class="btn primary sm" id="applyUpdateBtn" style="display:none;">下載並重啟更新</button>
+            </div>
+          </div>
           <div class="setting-row">
             <div>
               <div class="setting-label" id="aboutVersionLabel">Portolan Browser</div>
               <div class="setting-desc" id="aboutEngineDesc">載入核心版本中...</div>
               <div class="setting-desc" id="aboutUserDataDesc"></div>
+              <div class="setting-desc" id="aboutUpdateDesc" style="margin-top:6px;color:var(--accent);"></div>
             </div>
             <button class="btn" id="openUserDataBtn">開啟 UserData</button>
           </div>
@@ -2099,8 +2149,158 @@
         document.getElementById('aboutUserDataDesc').textContent = `攜帶資料目錄：${sys.userDataDir}`;
       }
 
-      await renderPermissionsSection();
+      renderCodecSupport();
+      await Promise.all([
+        renderPermissionsSection(),
+        renderSyncSection(),
+        renderUpdaterSection()
+      ]);
     }
+
+    function renderCodecSupport() {
+      const box = document.getElementById('codecBadgesBox');
+      if (!box) return;
+      const v = document.createElement('video');
+      const a = document.createElement('audio');
+      const checks = [
+        ['H.264 (MP4)', Boolean(v.canPlayType('video/mp4; codecs="avc1.42E01E"'))],
+        ['H.265 / HEVC', Boolean(v.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'))],
+        ['VP8 (WebM)', Boolean(v.canPlayType('video/webm; codecs="vp8"'))],
+        ['VP9 (4K)', Boolean(v.canPlayType('video/webm; codecs="vp9"'))],
+        ['AV1', Boolean(v.canPlayType('video/mp4; codecs="av01.0.04M.08"'))],
+        ['AAC', Boolean(a.canPlayType('audio/mp4; codecs="mp4a.40.2"'))],
+        ['MP3', Boolean(a.canPlayType('audio/mpeg'))],
+        ['Opus', Boolean(a.canPlayType('audio/webm; codecs="opus"'))],
+        ['Vorbis', Boolean(a.canPlayType('audio/ogg; codecs="vorbis"'))],
+        ['FLAC', Boolean(a.canPlayType('audio/flac'))]
+      ];
+      box.innerHTML = '';
+      checks.forEach(([label, ok]) => {
+        const tag = document.createElement('span');
+        tag.className = `tag ${ok ? 'allow' : 'deny'}`;
+        tag.textContent = `${label} · ${ok ? '支援' : '未支援'}`;
+        box.appendChild(tag);
+      });
+    }
+
+    let cachedSyncGistUrl = '';
+    async function renderSyncSection() {
+      const st = await window.internalAPI.getSyncState();
+      if (!st) return;
+      const badge = document.getElementById('syncStatusBadge');
+      badge.className = `tag ${st.hasToken ? 'allow' : ''}`;
+      badge.textContent = st.hasToken ? `已連線 (${st.tokenMask})` : '未設定';
+      document.getElementById('syncGistIdInput').value = st.gistId || '';
+      document.getElementById('syncBmCheck').checked = st.syncItems.bookmarks !== false;
+      document.getElementById('syncSessCheck').checked = st.syncItems.session !== false;
+      document.getElementById('syncSetCheck').checked = st.syncItems.settings !== false;
+      document.getElementById('syncRlCheck').checked = st.syncItems.readingList !== false;
+      document.getElementById('syncNotesCheck').checked = st.syncItems.notes !== false;
+      document.getElementById('syncAbCheck').checked = st.syncItems.adblock !== false;
+      document.getElementById('syncPermCheck').checked = st.syncItems.permissions !== false;
+
+      cachedSyncGistUrl = st.gistUrl || '';
+      const openBtn = document.getElementById('openGistUrlBtn');
+      openBtn.style.display = cachedSyncGistUrl ? 'inline-flex' : 'none';
+
+      const meta = document.getElementById('syncMetaDesc');
+      if (st.lastError) {
+        meta.textContent = `上次同步錯誤：${st.lastError}`;
+      } else if (st.lastSyncAt) {
+        const act = st.lastSyncAction === 'push' ? '上傳至雲端' : '從雲端還原';
+        meta.textContent = `上次${act}時間：${new Date(st.lastSyncAt).toLocaleString('zh-TW')}${st.gistId ? ' · Gist ID: ' + st.gistId : ''}`;
+      } else {
+        meta.textContent = st.hasToken ? 'Token 已就緒，點擊「立即上傳同步」或「從雲端還原」開始同步' : '尚未設定同步 Token';
+      }
+    }
+
+    async function renderUpdaterSection(incomingState = null) {
+      const st = incomingState || (await window.internalAPI.getUpdateState());
+      if (!st) return;
+      const desc = document.getElementById('aboutUpdateDesc');
+      const applyBtn = document.getElementById('applyUpdateBtn');
+      if (desc) {
+        if (st.status === 'downloading') desc.textContent = `${st.message} (${st.progress || 0}%)`;
+        else desc.textContent = st.message || `目前版本：v${st.currentVersion}`;
+      }
+      if (applyBtn) {
+        const show = st.status === 'available' || st.status === 'downloading' || st.status === 'applying';
+        applyBtn.style.display = show ? 'inline-flex' : 'none';
+        applyBtn.disabled = st.status === 'downloading' || st.status === 'applying';
+        applyBtn.textContent =
+          st.status === 'downloading'
+            ? `下載中 ${st.progress || 0}%`
+            : st.canHotUpdate
+              ? '極速熱更新並重啟'
+              : '下載並重啟更新';
+      }
+    }
+
+    document.getElementById('saveSyncConfigBtn').addEventListener('click', async () => {
+      const tokenVal = document.getElementById('syncTokenInput').value.trim();
+      const gistIdVal = document.getElementById('syncGistIdInput').value.trim();
+      const patch = {
+        gistId: gistIdVal,
+        syncItems: {
+          bookmarks: document.getElementById('syncBmCheck').checked,
+          session: document.getElementById('syncSessCheck').checked,
+          settings: document.getElementById('syncSetCheck').checked,
+          readingList: document.getElementById('syncRlCheck').checked,
+          notes: document.getElementById('syncNotesCheck').checked,
+          adblock: document.getElementById('syncAbCheck').checked,
+          permissions: document.getElementById('syncPermCheck').checked
+        }
+      };
+      if (tokenVal) patch.token = tokenVal;
+      await window.internalAPI.updateSyncConfig(patch);
+      document.getElementById('syncTokenInput').value = '';
+      showToast('已儲存 GitHub Private Gist 同步設定');
+      await renderSyncSection();
+    });
+    document.getElementById('clearSyncConfigBtn').addEventListener('click', async () => {
+      await window.internalAPI.clearSyncConfig();
+      document.getElementById('syncTokenInput').value = '';
+      showToast('已解除雲端同步連結');
+      await renderSyncSection();
+    });
+    document.getElementById('syncPushBtn').addEventListener('click', async () => {
+      showToast('正在上傳 UserData 至 GitHub Private Gist...');
+      const res = await window.internalAPI.pushSync();
+      showToast(res.ok ? '已成功上傳同步至 Private Gist' : `上傳失敗：${res.message}`, !res.ok);
+      await renderSyncSection();
+    });
+    document.getElementById('syncPullTabsBtn').addEventListener('click', async () => {
+      showToast('正在從 Private Gist 還原資料與分頁...');
+      const res = await window.internalAPI.pullSync({ restoreTabs: true });
+      showToast(res.ok ? '已從雲端還原書籤、設定與分頁' : `還原失敗：${res.message}`, !res.ok);
+      await renderSettings();
+    });
+    document.getElementById('syncPullDataBtn').addEventListener('click', async () => {
+      showToast('正在從 Private Gist 還原資料...');
+      const res = await window.internalAPI.pullSync({ restoreTabs: false });
+      showToast(res.ok ? '已從雲端還原 UserData' : `還原失敗：${res.message}`, !res.ok);
+      await renderSettings();
+    });
+    document.getElementById('openGistUrlBtn').addEventListener('click', () => {
+      if (cachedSyncGistUrl) window.internalAPI.openNewTab(cachedSyncGistUrl);
+    });
+
+    document.getElementById('checkUpdateBtn').addEventListener('click', async () => {
+      showToast('正在檢查 GitHub 最新 Release...');
+      const res = await window.internalAPI.checkForUpdates();
+      await renderUpdaterSection(res && res.state);
+      if (res && res.ok && res.state) {
+        showToast(res.state.message);
+      } else if (res && res.message) {
+        showToast(res.message, true);
+      }
+    });
+    document.getElementById('applyUpdateBtn').addEventListener('click', async () => {
+      const res = await window.internalAPI.applyUpdate();
+      if (res && !res.ok && res.message) {
+        showToast(res.message, false);
+      }
+    });
 
     document.getElementById('setTheme').addEventListener('change', async (e) => {
       await persistThemePatch({ mode: e.target.value });
@@ -2969,6 +3169,9 @@
       }
       if (payload.type === 'permissions' && currentRoute === 'settings') {
         await renderPermissionsSection();
+      }
+      if (payload.type === 'updater' && payload.state && currentRoute === 'settings') {
+        await renderUpdaterSection(payload.state);
       }
       if (payload.type === 'adblock' && payload.adblock && currentRoute === 'settings') {
         const abEl = document.getElementById('setAdblock');

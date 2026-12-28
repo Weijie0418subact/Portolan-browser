@@ -17,6 +17,12 @@
 - **完整書籤資料夾（群組）系統**：
   - 支援將書籤列上的一個書籤直接拖曳到另一個書籤自動合併建立資料夾，或拖入既有資料夾。
   - 書籤列超出可視寬度自動收納至右側「`»`」展開選單；完整支援 Chrome HTML 階層匯入／匯出。
+- **內建高效廣告與追蹤器攔截（EasyList + EasyPrivacy + 元素隱藏）**：
+  - 內建 `@ghostery/adblocker` 預編譯完整規則引擎，自動離線快取於 `UserData/adblock-engine.bin` 並支援一鍵更新。
+  - 支援 **Cosmetic CSS 元素隱藏**（自動移除空白廣告框與橫幅），同時保護 Cloudflare Turnstile / Google reCAPTCHA / OAuth 驗證不誤擋。
+- **GitHub 自動更新偵測與重啟熱更新**：自動檢查 GitHub Releases 新版本，支援單檔 `.exe` 自動下載替換重啟，或目錄版 `portolan-app-update.zip` 極速熱更新重啟（完整保留 `UserData/`）。
+- **GitHub Private Gist 雲端同步**：透過個人私密 Gist 同步書籤與資料夾、上次開啟分頁、設定、閱讀清單、隨身筆記、廣告名單與網站權限。
+- **完整主流多媒體編解碼支援**：原生支援 H.264 (MP4)、H.265/HEVC、VP8、VP9 (4K)、AV1、AAC、MP3、Opus、Vorbis、FLAC，並可於 `chrome://settings` 即時檢測。
 - **統合多工具側邊欄**：單一側邊欄快速切換閱讀清單、隨身筆記本、書籤與群組、歷史紀錄、下載項目、廣告攔截（含單站白名單）、擴充功能。
 - **進階網頁工具**：瀏覽器內建權限提示條（記憶決定並可於設定撤銷）、畫面截圖 (`Ctrl+Shift+S`)、另存 PDF (`Ctrl+Shift+P`)、網頁強制深色模式、行動版檢視 (Mobile UA)、HTTPS 優先與 Do Not Track。
 - **完整 `chrome://` 系統頁**：`chrome://newtab`（含 8 張內建幾何／抽象向量桌布與自訂圖片）、`chrome://settings`、`chrome://cookies`、`chrome://bookmarks`、`chrome://history`、`chrome://downloads`。

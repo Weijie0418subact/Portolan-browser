@@ -709,8 +709,9 @@
     }
     .perm-btn.primary:hover { filter: brightness(1.06); }
 
-    /* Chrome 線上應用程式商店一鍵安裝提示條（44px） */
-    .cws-bar {
+    /* Chrome 線上應用程式商店一鍵安裝提示條（44px）與 GitHub 更新提示條（44px） */
+    .cws-bar,
+    .update-bar {
       height: 44px;
       background: var(--panel-surface);
       border-bottom: 1px solid var(--border-subtle);
@@ -722,6 +723,7 @@
       animation: barSlideDown 0.28s var(--ease-out-expo);
     }
     body.cws-open .cws-bar { display: flex; }
+    body.update-open .update-bar { display: flex; }
 
     /* 拖曳文字或網址至分頁列／網址列／書籤列的高亮回饋 */
     .drop-target-active {
@@ -1181,6 +1183,22 @@
     </div>
   </div>
 
+  <!-- GitHub 新版本自動偵測與重啟熱更新提示條 -->
+  <div class="update-bar" id="updateBar">
+    <div class="perm-left">
+      <span class="perm-icon">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </span>
+      <span class="perm-text" id="updateBarText">發現 Portolan 新版本</span>
+    </div>
+    <div class="perm-actions">
+      <button class="perm-btn primary" id="updateApplyBtn">下載並重啟更新</button>
+      <button class="icon-btn" style="width:28px;height:28px;" id="updateDismissBtn" title="稍後提醒">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+    </div>
+  </div>
+
   <!-- 統一多工具右側面板（360px） -->
   <aside class="side-panel-host" id="sidePanelHost">
     <div class="side-panel-card">
@@ -1290,10 +1308,16 @@
         <div class="panel-pane" id="pane-adblock">
           <div class="panel-header">
             <span class="panel-title">廣告與追蹤器攔截</span>
+            <button class="link-btn" id="updateAdblockBtn">更新規則庫</button>
+          </div>
+          <div class="hint-box" id="adblockEngineHint">正在載入 EasyList + EasyPrivacy 引擎...</div>
+          <div class="switch-row">
+            <span>啟用網路請求攔截</span>
+            <input type="checkbox" id="adblockToggle" style="width:16px;height:16px;cursor:pointer;" />
           </div>
           <div class="switch-row">
-            <span>啟用請求攔截</span>
-            <input type="checkbox" id="adblockToggle" style="width:16px;height:16px;cursor:pointer;" />
+            <span>隱藏空白廣告元素 (CSS)</span>
+            <input type="checkbox" id="cosmeticToggle" style="width:16px;height:16px;cursor:pointer;" />
           </div>
           <div class="switch-row" id="siteWhitelistRow" style="display:none;">
             <div class="card-meta">
@@ -1575,6 +1599,10 @@
     const cwsBarText = document.getElementById('cwsBarText');
     const cwsInstallBtn = document.getElementById('cwsInstallBtn');
     const cwsUrlInput = document.getElementById('cwsUrlInput');
+    const updateBarText = document.getElementById('updateBarText');
+    const updateApplyBtn = document.getElementById('updateApplyBtn');
+    const adblockEngineHint = document.getElementById('adblockEngineHint');
+    const cosmeticToggle = document.getElementById('cosmeticToggle');
     const tabBarEl = document.getElementById('tabBar');
     const navBarEl = document.querySelector('.nav-bar');
     const bookmarksBarEl = document.getElementById('bookmarksBar');
@@ -2001,6 +2029,23 @@
     adblockToggle.addEventListener('change', (e) => {
       window.browserAPI.setAdblockEnabled(e.target.checked);
     });
+    cosmeticToggle.addEventListener('change', (e) => {
+      window.browserAPI.setAdblockCosmeticEnabled(e.target.checked);
+    });
+    document.getElementById('updateAdblockBtn').addEventListener('click', async () => {
+      showStatus(adblockStatus, '正在下載最新 EasyList + EasyPrivacy 規則庫...', false);
+      const res = await window.browserAPI.updateAdblockEngine();
+      showStatus(adblockStatus, res.ok ? '規則庫已更新至最新版本' : `更新失敗：${res.message}`, !res.ok);
+    });
+
+    updateApplyBtn.addEventListener('click', async () => {
+      updateApplyBtn.disabled = true;
+      await window.browserAPI.applyUpdate();
+      updateApplyBtn.disabled = false;
+    });
+    document.getElementById('updateDismissBtn').addEventListener('click', () => {
+      window.browserAPI.dismissUpdate();
+    });
     siteWhitelistBtn.addEventListener('click', async () => {
       if (!lastActiveHost) return;
       const res = await window.browserAPI.toggleAdblockWhitelist(lastActiveHost);
@@ -2240,12 +2285,32 @@
         cwsInstallBtn.textContent = state.cwsPrompt.installed ? '開啟擴充管理' : '一鍵安裝至 Portolan';
       }
 
+      const hasUpdate = Boolean(state.updatePrompt);
+      document.body.classList.toggle('update-open', hasUpdate);
+      if (hasUpdate) {
+        const up = state.updatePrompt;
+        if (up.status === 'downloading') {
+          updateBarText.textContent = `${up.message} (${up.progress || 0}%)`;
+          updateApplyBtn.disabled = true;
+          updateApplyBtn.textContent = `下載中 ${up.progress || 0}%`;
+        } else if (up.status === 'applying') {
+          updateBarText.textContent = up.message || '正在套用更新並重啟...';
+          updateApplyBtn.disabled = true;
+          updateApplyBtn.textContent = '重啟中...';
+        } else {
+          updateBarText.textContent = `發現新版本 Portolan v${up.latestVersion}（目前 v${up.currentVersion}）`;
+          updateApplyBtn.disabled = false;
+          updateApplyBtn.textContent = up.canHotUpdate ? '極速熱更新並重啟' : '下載並重啟更新';
+        }
+      }
+
       const topBarHeight =
         86 +
         (state.showBookmarksBar ? 34 : 0) +
         (isFindOpen ? 42 : 0) +
         (hasPerm ? 46 : 0) +
-        (hasCws ? 44 : 0);
+        (hasCws ? 44 : 0) +
+        (hasUpdate ? 44 : 0);
       document.documentElement.style.setProperty('--top-bar-height', `${topBarHeight}px`);
       document.documentElement.style.setProperty('--bottom-bar-height', state.showStatusBar ? '26px' : '0px');
 
@@ -2779,8 +2844,17 @@
       if (abKey !== lastAdblockKey) {
         lastAdblockKey = abKey;
         adblockToggle.checked = state.adblock.enabled;
+        cosmeticToggle.checked = state.adblock.cosmeticEnabled !== false;
         tabBlockedNum.textContent = String(state.activeBlockedCount);
         totalBlockedNum.textContent = String(state.adblock.totalBlocked);
+
+        const stMap = {
+          ready: `EasyList + EasyPrivacy + 元素隱藏引擎運作中${state.adblock.engineUpdatedAt ? ' · 更新於 ' + new Date(state.adblock.engineUpdatedAt).toLocaleDateString('zh-TW') : ''}`,
+          updating: '正在下載 EasyList + EasyPrivacy 完整規則庫...',
+          loading: '正在初始化廣告攔截引擎...',
+          fallback: '目前使用基礎離線規則（點擊右上「更新規則庫」下載完整 EasyList）'
+        };
+        adblockEngineHint.textContent = stMap[state.adblock.engineStatus] || stMap.fallback;
 
         if (state.activeHost) {
           siteWhitelistRow.style.display = 'flex';

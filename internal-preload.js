@@ -9,6 +9,16 @@ contextBridge.exposeInMainWorld('internalAPI', {
   openNewTabContextMenu: () => ipcRenderer.send('internal:newtab-context'),
 
   getSystemInfo: () => ipcRenderer.invoke('system:info'),
+  getUpdateState: () => ipcRenderer.invoke('updater:get'),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  applyUpdate: () => ipcRenderer.invoke('updater:apply'),
+
+  getSyncState: () => ipcRenderer.invoke('sync:get'),
+  updateSyncConfig: (patch) => ipcRenderer.invoke('sync:update-config', patch),
+  clearSyncConfig: () => ipcRenderer.invoke('sync:clear'),
+  pushSync: () => ipcRenderer.invoke('sync:push'),
+  pullSync: (opts) => ipcRenderer.invoke('sync:pull', opts),
+
   getSettings: () => ipcRenderer.invoke('settings:get'),
   updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
   pickWallpaper: () => ipcRenderer.invoke('theme:pick-wallpaper'),

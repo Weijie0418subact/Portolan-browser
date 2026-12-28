@@ -1,6 +1,6 @@
 {
   "name": "portolan",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Portolan — A lightweight portable Chromium-based browser with extensions, adblock & chrome web store support",
   "main": "main.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "build:mac": "electron-builder --mac zip"
   },
   "dependencies": {
+    "@ghostery/adblocker": "^2.20.3",
     "adm-zip": "^0.5.16"
   },
   "devDependencies": {
@@ -30,6 +31,8 @@
       "preload.js",
       "extensions.js",
       "adblock.js",
+      "updater.js",
+      "sync.js",
       "index.html",
       "package.json",
       "assets/**/*",

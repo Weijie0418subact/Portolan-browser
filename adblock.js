@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
+const { FiltersEngine, Request } = require('@ghostery/adblocker');
 
 const DEFAULT_BLOCKED_DOMAINS = [
-  // Google 廣告與分析
   'doubleclick.net',
   'googlesyndication.com',
   'googleadservices.com',
@@ -10,7 +10,6 @@ const DEFAULT_BLOCKED_DOMAINS = [
   'google-analytics.com',
   'googletagmanager.com',
   'googletagservices.com',
-  // 社群與行為追蹤
   'connect.facebook.net',
   'pixel.facebook.com',
   'analytics.tiktok.com',
@@ -24,7 +23,6 @@ const DEFAULT_BLOCKED_DOMAINS = [
   'fullstory.com',
   'scorecardresearch.com',
   'quantserve.com',
-  // 常見第三方廣告聯播網
   'taboola.com',
   'outbrain.com',
   'criteo.com',
@@ -58,19 +56,59 @@ const BLOCKED_PATH_PATTERNS = [
   /\/collect\?v=\d&.*tid=G-/i
 ];
 
+// 絕不攔截的人機驗證與身分登入網域（避免影響 Cloudflare Turnstile / Google reCAPTCHA / OAuth）
+const PROTECTED_HOSTS = [
+  'challenges.cloudflare.com',
+  'turnstile.cloudflare.com',
+  'accounts.google.com',
+  'recaptcha.net',
+  'hcaptcha.com',
+  'js.hcaptcha.com',
+  'newassets.hcaptcha.com',
+  'apis.google.com',
+  'github.com',
+  'api.github.com'
+];
+
+const RESOURCE_TYPE_MAP = {
+  mainFrame: 'main_frame',
+  subFrame: 'sub_frame',
+  stylesheet: 'stylesheet',
+  script: 'script',
+  image: 'image',
+  font: 'font',
+  object: 'object',
+  xhr: 'xmlhttprequest',
+  ping: 'ping',
+  cspReport: 'csp_report',
+  media: 'media',
+  webSocket: 'websocket',
+  other: 'other'
+};
+
 class AdBlocker {
   constructor(userDataDir) {
+    this.userDataDir = userDataDir;
     this.configFile = path.join(userDataDir, 'adblock.json');
+    this.engineCacheFile = path.join(userDataDir, 'adblock-engine.bin');
     this.enabled = true;
+    this.cosmeticEnabled = true;
     this.customDomains = [];
     this.whitelistDomains = [];
     this.domainSet = new Set();
     this.whitelistSet = new Set();
     this.totalBlocked = 0;
-    this.recentBlocked = []; // 保留最近 30 筆攔截紀錄
+    this.recentBlocked = [];
+
+    this.engine = null;
+    this.engineStatus = 'loading'; // 'loading' | 'ready' | 'fallback' | 'updating'
+    this.engineUpdatedAt = 0;
+    this.engineError = '';
+    this._onStatusChange = null;
 
     this._loadConfig();
     this._rebuildSets();
+    this._loadCachedEngineSync();
   }
 
   _loadConfig() {
@@ -78,6 +116,7 @@ class AdBlocker {
       if (fs.existsSync(this.configFile)) {
         const data = JSON.parse(fs.readFileSync(this.configFile, 'utf-8'));
         if (typeof data.enabled === 'boolean') this.enabled = data.enabled;
+        if (typeof data.cosmeticEnabled === 'boolean') this.cosmeticEnabled = data.cosmeticEnabled;
         if (Array.isArray(data.customDomains)) {
           this.customDomains = Array.from(
             new Set(data.customDomains.map((d) => this._cleanDomain(d)).filter(Boolean))
@@ -87,6 +126,9 @@ class AdBlocker {
           this.whitelistDomains = Array.from(
             new Set(data.whitelistDomains.map((d) => this._cleanDomain(d)).filter(Boolean))
           );
+        }
+        if (Number.isFinite(data.engineUpdatedAt)) {
+          this.engineUpdatedAt = data.engineUpdatedAt;
         }
         return;
       }
@@ -101,8 +143,10 @@ class AdBlocker {
     const payload = JSON.stringify(
       {
         enabled: this.enabled,
+        cosmeticEnabled: this.cosmeticEnabled,
         customDomains: this.customDomains,
-        whitelistDomains: this.whitelistDomains
+        whitelistDomains: this.whitelistDomains,
+        engineUpdatedAt: this.engineUpdatedAt
       },
       null,
       2
@@ -119,6 +163,61 @@ class AdBlocker {
       } catch (err) {
         console.error('儲存廣告攔截設定失敗:', err.message);
       }
+    }
+  }
+
+  _loadCachedEngineSync() {
+    try {
+      if (fs.existsSync(this.engineCacheFile)) {
+        const buf = fs.readFileSync(this.engineCacheFile);
+        this.engine = FiltersEngine.deserialize(new Uint8Array(buf));
+        this.engineStatus = 'ready';
+        if (!this.engineUpdatedAt) {
+          this.engineUpdatedAt = fs.statSync(this.engineCacheFile).mtimeMs;
+        }
+        return true;
+      }
+    } catch (err) {
+      console.warn('讀取廣告引擎快取失敗，將重新下載:', err.message);
+      this.engine = null;
+    }
+    this.engineStatus = 'fallback';
+    return false;
+  }
+
+  async initEngine(onStatusChange) {
+    this._onStatusChange = onStatusChange || this._onStatusChange;
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const needsFetch = !this.engine || !this.engineUpdatedAt || Date.now() - this.engineUpdatedAt > sevenDaysMs;
+    if (needsFetch) {
+      await this.updateEngine().catch(() => {});
+    }
+  }
+
+  async updateEngine() {
+    this.engineStatus = 'updating';
+    this.engineError = '';
+    if (typeof this._onStatusChange === 'function') this._onStatusChange();
+
+    try {
+      // 載入 EasyList + EasyPrivacy + Peter Lowe + uBlock + AdGuard 完整預編譯規則庫（含元素隱藏）
+      const engine = await FiltersEngine.fromPrebuiltAdsAndTracking(fetch);
+      const serialized = engine.serialize();
+      const tmpBin = `${this.engineCacheFile}.tmp`;
+      fs.writeFileSync(tmpBin, Buffer.from(serialized));
+      fs.renameSync(tmpBin, this.engineCacheFile);
+
+      this.engine = engine;
+      this.engineUpdatedAt = Date.now();
+      this.engineStatus = 'ready';
+      this._saveConfig();
+      if (typeof this._onStatusChange === 'function') this._onStatusChange();
+      return { ok: true, updatedAt: this.engineUpdatedAt };
+    } catch (err) {
+      this.engineError = err.message || '下載規則失敗';
+      this.engineStatus = this.engine ? 'ready' : 'fallback';
+      if (typeof this._onStatusChange === 'function') this._onStatusChange();
+      return { ok: false, message: this.engineError };
     }
   }
 
@@ -160,14 +259,34 @@ class AdBlocker {
     return targetSet.has(clean);
   }
 
+  _isProtectedRequest(urlString, hostname) {
+    const h = (hostname || '').toLowerCase();
+    for (const p of PROTECTED_HOSTS) {
+      if (h === p || h.endsWith('.' + p)) return true;
+    }
+    if (/\/recaptcha\/|\/turnstile\/|\/cdn-cgi\/challenge-platform/i.test(urlString)) {
+      return true;
+    }
+    return false;
+  }
+
+  _extractRootDomain(hostname) {
+    const parts = String(hostname || '').toLowerCase().split('.').filter(Boolean);
+    if (parts.length <= 2) return parts.join('.');
+    const lastTwo = parts.slice(-2).join('.');
+    if (/^(com|net|org|edu|gov|idv|co)\.[a-z]{2}$/.test(lastTwo) && parts.length >= 3) {
+      return parts.slice(-3).join('.');
+    }
+    return lastTwo;
+  }
+
   isSiteWhitelisted(hostnameOrUrl) {
     const host = this._cleanDomain(hostnameOrUrl);
     return Boolean(host && this._hostMatchesSet(host, this.whitelistSet));
   }
 
-  shouldBlock(urlString, resourceType, pageHost = '') {
+  shouldBlock(urlString, resourceType, pageHost = '', pageUrl = '') {
     if (!this.enabled) return false;
-    // 不攔截主頁面本身，避免手動輸入網址時被擋
     if (resourceType === 'mainFrame') return false;
     if (!urlString.startsWith('http://') && !urlString.startsWith('https://')) {
       return false;
@@ -184,25 +303,88 @@ class AdBlocker {
       return false;
     }
 
-    if (this._hostMatchesSet(parsed.hostname, this.domainSet)) return true;
+    if (this._isProtectedRequest(urlString, parsed.hostname)) {
+      return false;
+    }
 
+    // 1. 自訂黑名單優先攔截
+    if (this.customDomains.length > 0 && this._hostMatchesSet(parsed.hostname, new Set(this.customDomains))) {
+      return true;
+    }
+
+    // 2. Ghostery / EasyList / EasyPrivacy 完整引擎比對
+    if (this.engine) {
+      try {
+        const mappedType = RESOURCE_TYPE_MAP[resourceType] || 'other';
+        const req = Request.fromRawDetails({
+          url: urlString,
+          sourceUrl: pageUrl || (pageHost ? `https://${pageHost}/` : ''),
+          type: mappedType
+        });
+        const result = this.engine.match(req);
+        if (result && result.match) return true;
+      } catch {}
+    }
+
+    // 3. 輕量備援網域與路徑規則
+    if (this._hostMatchesSet(parsed.hostname, this.domainSet)) return true;
     const pathAndQuery = parsed.pathname + parsed.search;
     return BLOCKED_PATH_PATTERNS.some((regex) => regex.test(pathAndQuery));
   }
 
-  attach(ses, onBlocked, getPageHost) {
+  // 取得指定網頁的元素隱藏 CSS（移除空白廣告框與蓋板）
+  getCosmeticCss(pageUrl) {
+    if (!this.enabled || !this.cosmeticEnabled || !this.engine || !pageUrl) return '';
+    if (!/^https?:\/\//i.test(pageUrl)) return '';
+    let parsed;
+    try {
+      parsed = new URL(pageUrl);
+    } catch {
+      return '';
+    }
+    if (this._isProtectedRequest(pageUrl, parsed.hostname)) return '';
+    if (this._hostMatchesSet(parsed.hostname, this.whitelistSet)) return '';
+
+    try {
+      const hostname = parsed.hostname.toLowerCase();
+      const domain = this._extractRootDomain(hostname);
+      const res = this.engine.getCosmeticsFilters({
+        url: pageUrl,
+        hostname,
+        domain,
+        getBaseRules: true,
+        getInjectionRules: false,
+        getExtendedRules: false,
+        getRulesFromDOM: false,
+        getRulesFromHostname: true
+      });
+      return (res && res.styles) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  attach(ses, onBlocked, getPageInfo) {
     ses.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, callback) => {
       let pageHost = '';
-      if (typeof getPageHost === 'function' && details.webContentsId) {
-        pageHost = getPageHost(details.webContentsId) || '';
+      let pageUrl = '';
+      if (typeof getPageInfo === 'function' && details.webContentsId) {
+        const info = getPageInfo(details.webContentsId);
+        if (typeof info === 'string') {
+          pageHost = info;
+        } else if (info && typeof info === 'object') {
+          pageHost = info.host || '';
+          pageUrl = info.url || '';
+        }
       }
       if (!pageHost && details.referrer) {
         try {
           pageHost = new URL(details.referrer).hostname;
+          if (!pageUrl) pageUrl = details.referrer;
         } catch {}
       }
 
-      if (this.shouldBlock(details.url, details.resourceType, pageHost)) {
+      if (this.shouldBlock(details.url, details.resourceType, pageHost, pageUrl)) {
         this.totalBlocked += 1;
 
         let host = details.url;
@@ -232,6 +414,11 @@ class AdBlocker {
 
   setEnabled(flag) {
     this.enabled = Boolean(flag);
+    this._saveConfig();
+  }
+
+  setCosmeticEnabled(flag) {
+    this.cosmeticEnabled = Boolean(flag);
     this._saveConfig();
   }
 
@@ -281,9 +468,36 @@ class AdBlocker {
     this.recentBlocked = [];
   }
 
+  exportConfigForSync() {
+    return {
+      enabled: this.enabled,
+      cosmeticEnabled: this.cosmeticEnabled,
+      customDomains: this.customDomains,
+      whitelistDomains: this.whitelistDomains
+    };
+  }
+
+  importConfigFromSync(data) {
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.enabled === 'boolean') this.enabled = data.enabled;
+    if (typeof data.cosmeticEnabled === 'boolean') this.cosmeticEnabled = data.cosmeticEnabled;
+    if (Array.isArray(data.customDomains)) {
+      this.customDomains = Array.from(new Set(data.customDomains.map((d) => this._cleanDomain(d)).filter(Boolean)));
+    }
+    if (Array.isArray(data.whitelistDomains)) {
+      this.whitelistDomains = Array.from(new Set(data.whitelistDomains.map((d) => this._cleanDomain(d)).filter(Boolean)));
+    }
+    this._rebuildSets();
+    this._saveConfig();
+  }
+
   getState() {
     return {
       enabled: this.enabled,
+      cosmeticEnabled: this.cosmeticEnabled,
+      engineStatus: this.engineStatus,
+      engineUpdatedAt: this.engineUpdatedAt,
+      engineError: this.engineError,
       totalBlocked: this.totalBlocked,
       builtinCount: DEFAULT_BLOCKED_DOMAINS.length,
       customDomains: this.customDomains,

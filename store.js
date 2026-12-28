@@ -1147,6 +1147,47 @@ class PortableStore {
     this.downloads = this.downloads.filter((d) => d.state === 'progressing');
     this._saveJson(this.downloadsFile, this.downloads);
   }
+
+  // ==========================================
+  // 雲端同步匯出／匯入 (GitHub Private Gist)
+  // ==========================================
+  exportForSync(activeSession = null) {
+    return {
+      bookmarks: this.bookmarks,
+      session: activeSession || this.getLastSession(),
+      settings: this.settings,
+      readingList: this.readingList,
+      notes: this.notes,
+      permissions: this.permissions
+    };
+  }
+
+  importFromSync(data, syncItems = {}) {
+    if (!data || typeof data !== 'object') return;
+    if (syncItems.bookmarks !== false && Array.isArray(data.bookmarks)) {
+      this._saveJson(this.bookmarksFile, data.bookmarks);
+      this.bookmarks = this._loadBookmarks();
+    }
+    if (syncItems.session !== false && data.session && Array.isArray(data.session.tabs)) {
+      this.saveSession(data.session.tabs, data.session.activeIndex || 0);
+    }
+    if (syncItems.settings !== false && data.settings && typeof data.settings === 'object') {
+      const patch = { ...data.settings };
+      delete patch.downloadDir;
+      this.updateSettings(patch);
+    }
+    if (syncItems.readingList !== false && Array.isArray(data.readingList)) {
+      this.readingList = data.readingList;
+      this._saveJson(this.readingListFile, this.readingList);
+    }
+    if (syncItems.notes !== false && data.notes && typeof data.notes.content === 'string') {
+      this.saveNotes(data.notes.content);
+    }
+    if (syncItems.permissions !== false && data.permissions && typeof data.permissions === 'object') {
+      this.permissions = data.permissions;
+      this._saveJson(this.permissionsFile, this.permissions);
+    }
+  }
 }
 
 module.exports = {

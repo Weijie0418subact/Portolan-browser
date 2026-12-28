@@ -19,6 +19,8 @@ const { pathToFileURL } = require('url');
 const ExtensionManager = require('./extensions');
 const AdBlocker = require('./adblock');
 const { PortableStore, makeId } = require('./store');
+const { GitHubUpdater } = require('./updater');
+const { GistSyncManager } = require('./sync');
 
 // ==========================================
 // 1. Portolan 攜帶模式路徑與自訂資源協定（必須在 ready 前執行）
@@ -57,6 +59,11 @@ app.setPath('userData', USER_DATA_DIR);
 app.setPath('sessionData', USER_DATA_DIR);
 app.setPath('cache', CACHE_DIR);
 app.commandLine.appendSwitch('disk-cache-dir', CACHE_DIR);
+app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
+
+// 統一設定標準 Chromium User-Agent（涵蓋 Worker、Iframe 與 ServiceWorker，提升網站相容性）
+const CLEAN_CHROME_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome || '134.0.0.0'} Safari/537.36`;
+app.userAgentFallback = CLEAN_CHROME_UA;
 
 const APP_ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
 const INTERNAL_HTML_PATH = path.join(__dirname, 'internal.html');
@@ -81,6 +88,7 @@ const BOOKMARKS_BAR_HEIGHT = 34;
 const FIND_BAR_HEIGHT = 42;
 const PERMISSION_BAR_HEIGHT = 46;
 const CWS_BAR_HEIGHT = 44;
+const UPDATE_BAR_HEIGHT = 44;
 const STATUS_BAR_HEIGHT = 26;
 const SIDE_PANEL_WIDTH = 360;
 
@@ -158,6 +166,13 @@ const PRESET_OVERLAY_PALETTE = {
 const store = new PortableStore(USER_DATA_DIR);
 const extManager = new ExtensionManager(USER_DATA_DIR);
 const adBlocker = new AdBlocker(USER_DATA_DIR);
+const gistSync = new GistSyncManager(USER_DATA_DIR);
+const updater = new GitHubUpdater({
+  app,
+  userDataDir: USER_DATA_DIR,
+  appDir: __dirname,
+  currentVersion: app.getVersion()
+});
 
 let mainWindow = null;
 let incognitoSession = null;
@@ -223,6 +238,13 @@ function getActiveCwsInfo() {
   };
 }
 
+function shouldShowUpdateBar() {
+  const st = updater.getState();
+  if (st.status === 'downloading' || st.status === 'applying') return true;
+  if (st.status === 'available' && st.latestVersion && st.dismissedVersion !== st.latestVersion) return true;
+  return false;
+}
+
 function getTopBarHeight() {
   if (isHtmlFullscreen) return 0;
   const s = store.getSettings();
@@ -232,7 +254,8 @@ function getTopBarHeight() {
     (s.showBookmarksBar ? BOOKMARKS_BAR_HEIGHT : 0) +
     (findState.open ? FIND_BAR_HEIGHT : 0) +
     (activePermissionPrompt ? PERMISSION_BAR_HEIGHT : 0) +
-    (getActiveCwsInfo() ? CWS_BAR_HEIGHT : 0)
+    (getActiveCwsInfo() ? CWS_BAR_HEIGHT : 0) +
+    (shouldShowUpdateBar() ? UPDATE_BAR_HEIGHT : 0)
   );
 }
 
@@ -367,7 +390,7 @@ function getIncognitoSession() {
   adBlocker.attach(
     incognitoSession,
     (webContentsId) => handleAdBlocked(webContentsId),
-    (webContentsId) => getHostForWebContentsId(webContentsId)
+    (webContentsId) => getPageInfoForWebContentsId(webContentsId)
   );
   setupDownloadHandler(incognitoSession);
   setupPermissionHandler(incognitoSession, true);
@@ -383,13 +406,13 @@ function cleanupIncognitoIfEmpty() {
   }
 }
 
-function getHostForWebContentsId(webContentsId) {
+function getPageInfoForWebContentsId(webContentsId) {
   for (const tab of tabs.values()) {
     if (tab.view && !tab.view.webContents.isDestroyed() && tab.view.webContents.id === webContentsId) {
-      return getHostname(tab.url);
+      return { host: getHostname(tab.url), url: tab.url };
     }
   }
-  return '';
+  return { host: '', url: '' };
 }
 
 function handleAdBlocked(webContentsId) {
@@ -510,6 +533,7 @@ function sendState() {
         }
       : null,
     cwsPrompt: getActiveCwsInfo(),
+    updatePrompt: shouldShowUpdateBar() ? updater.getState() : null,
     isWindowFocused,
     activeUrl: currentUrl,
     activeHost,
@@ -707,10 +731,31 @@ function buildViewForTab(tab, isInternal) {
   }
   attachShortcuts(wc);
 
-  wc.setWindowOpenHandler(({ url: popupUrl, disposition }) => {
+  wc.setWindowOpenHandler(({ url: popupUrl, disposition, features }) => {
     if (/^(mailto|tel):/i.test(popupUrl)) {
       shell.openExternal(popupUrl).catch(() => {});
       return { action: 'deny' };
+    }
+    // 保留 OAuth 登入與互動式彈窗的 window.opener 連結（例如 Google 登入、GitHub 授權彈窗）
+    const isPopupFeatures = typeof features === 'string' && /(width|height)\s*=/i.test(features);
+    const isAuthPopup = /^https:\/\/(accounts\.google\.com|login\.microsoftonline\.com|appleid\.apple\.com|github\.com\/login\/oauth|challenges\.cloudflare\.com)/i.test(
+      popupUrl || ''
+    );
+    if (disposition === 'new-window' || isPopupFeatures || isAuthPopup) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 540,
+          height: 680,
+          autoHideMenuBar: true,
+          webPreferences: {
+            session: viewSession,
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false
+          }
+        }
+      };
     }
     const switchToNew = disposition !== 'background-tab';
     createTab(popupUrl, switchToNew, { incognito: tab.isIncognito });
@@ -901,6 +946,14 @@ function buildViewForTab(tab, isInternal) {
     if (!tabs.has(tab.id)) return;
     tab.isLoading = true;
     sendState();
+  });
+
+  wc.on('dom-ready', () => {
+    if (!tabs.has(tab.id) || tab.isInternal) return;
+    const css = adBlocker.getCosmeticCss(tab.url);
+    if (css) {
+      wc.insertCSS(css).catch(() => {});
+    }
   });
 
   wc.on('did-finish-load', () => {
@@ -2633,12 +2686,12 @@ if (gotSingleInstanceLock) {
     });
 
     const defaultSes = session.defaultSession;
-    defaultSes.setUserAgent(getCleanChromeUserAgent(defaultSes.getUserAgent()));
+    defaultSes.setUserAgent(CLEAN_CHROME_UA);
     attachPrivacyHeaders(defaultSes);
     adBlocker.attach(
       defaultSes,
       (webContentsId) => handleAdBlocked(webContentsId),
-      (webContentsId) => getHostForWebContentsId(webContentsId)
+      (webContentsId) => getPageInfoForWebContentsId(webContentsId)
     );
     setupDownloadHandler(defaultSes);
     setupPermissionHandler(defaultSes, false);
@@ -2646,6 +2699,22 @@ if (gotSingleInstanceLock) {
     await extManager.loadAllInstalled();
 
     createWindow();
+
+    // 背景初始化 EasyList + EasyPrivacy 完整廣告引擎（不阻塞啟動）
+    adBlocker.initEngine(() => {
+      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+      sendState();
+    });
+
+    // 監聽 GitHub Release 自動更新狀態並於啟動 5 秒後靜默檢查
+    updater.onChange((st) => {
+      updateActiveViewBounds();
+      broadcastInternal({ type: 'updater', state: st });
+      sendState();
+    });
+    setTimeout(() => {
+      updater.checkForUpdates(true).catch(() => {});
+    }, 5000);
 
     // 初始化與分頁導覽
     ipcMain.handle('browser:init', () => {
@@ -3150,6 +3219,96 @@ if (gotSingleInstanceLock) {
       adBlocker.setEnabled(enabled);
       broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
       sendState();
+    });
+    ipcMain.on('adblock:toggle-cosmetic', (_e, enabled) => {
+      adBlocker.setCosmeticEnabled(enabled);
+      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+      sendState();
+    });
+    ipcMain.handle('adblock:update-engine', async () => {
+      const res = await adBlocker.updateEngine();
+      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+      sendState();
+      showShellToast(
+        res.ok ? '已更新 EasyList + EasyPrivacy 廣告規則庫' : `更新規則失敗：${res.message}`,
+        !res.ok
+      );
+      return res;
+    });
+
+    // GitHub 自動偵測與熱更新 IPC
+    ipcMain.handle('updater:get', () => updater.getState());
+    ipcMain.handle('updater:check', () => updater.checkForUpdates(false));
+    ipcMain.handle('updater:apply', async () => {
+      const res = await updater.downloadAndApplyUpdate();
+      if (!res.ok && res.openUrl) {
+        createTab(res.openUrl, true);
+      }
+      return res;
+    });
+    ipcMain.on('updater:dismiss', () => {
+      updater.dismissCurrent();
+    });
+
+    // GitHub Private Gist 雲端同步 IPC（同步書籤、上次分頁與 UserData）
+    function getLiveRegularSessionSnapshot() {
+      const regularTabs = Array.from(tabs.values()).filter((t) => !t.isIncognito);
+      const activeIndex = Math.max(0, regularTabs.findIndex((t) => t.id === activeTabId));
+      return {
+        tabs: regularTabs.map((t) => ({ url: t.url || 'chrome://newtab', pinned: Boolean(t.pinned) })),
+        activeIndex,
+        savedAt: Date.now()
+      };
+    }
+
+    ipcMain.handle('sync:get', () => gistSync.getPublicState());
+    ipcMain.handle('sync:update-config', (_e, patch) => gistSync.updateConfig(patch));
+    ipcMain.handle('sync:clear', () => gistSync.clearConfig());
+    ipcMain.handle('sync:push', async () => {
+      const liveSession = getLiveRegularSessionSnapshot();
+      const snapshot = {
+        ...store.exportForSync(liveSession),
+        adblock: adBlocker.exportConfigForSync()
+      };
+      const res = await gistSync.pushSnapshot(snapshot);
+      if (res.ok) showShellToast('已同步 UserData 至 GitHub Private Gist');
+      else showShellToast(`同步上傳失敗：${res.message}`, true);
+      return res;
+    });
+    ipcMain.handle('sync:pull', async (_e, opts = {}) => {
+      const res = await gistSync.pullSnapshot();
+      if (!res.ok) {
+        showShellToast(`從雲端還原失敗：${res.message}`, true);
+        return res;
+      }
+      const syncItems = gistSync.getPublicState().syncItems;
+      store.importFromSync(res.data, syncItems);
+      if (syncItems.adblock && res.data.adblock) {
+        adBlocker.importConfigFromSync(res.data.adblock);
+      }
+      applyNativeTheme();
+      updateActiveViewBounds();
+      broadcastInternal({ type: 'bookmarks' });
+      broadcastInternal({ type: 'permissions' });
+      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+
+      // 若勾選立即還原分頁，將雲端保存的分頁開啟還原
+      if (opts.restoreTabs && syncItems.session && res.data.session && Array.isArray(res.data.session.tabs) && res.data.session.tabs.length > 0) {
+        const existingUrls = new Set(Array.from(tabs.values()).map((t) => t.url));
+        let opened = 0;
+        for (const t of res.data.session.tabs.slice(0, 25)) {
+          if (t.url && t.url !== 'chrome://newtab' && !existingUrls.has(t.url)) {
+            createTab(t.url, false, { pinned: Boolean(t.pinned) });
+            existingUrls.add(t.url);
+            opened += 1;
+          }
+        }
+        showShellToast(opened > 0 ? `已從 Private Gist 還原設定、書籤並開啟 ${opened} 個同步分頁` : '已從 Private Gist 還原書籤與設定');
+      } else {
+        showShellToast('已從 Private Gist 還原 UserData');
+      }
+      sendState();
+      return res;
     });
     ipcMain.handle('adblock:add-domain', (_e, domain) => {
       try {
