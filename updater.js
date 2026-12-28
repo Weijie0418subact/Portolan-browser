@@ -118,10 +118,17 @@ class GitHubUpdater {
     });
   }
 
-  _downloadFile(urlString, destPath, onProgress, maxRedirects = 6) {
+  _downloadFile(urlString, destPath, expectedSize, onProgress, maxRedirects = 6) {
+    const partPath = `${destPath}.${Date.now()}.part`;
     return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch {}
+      };
       const follow = (curUrl, depth) => {
-        if (depth > maxRedirects) return reject(new Error('下載重新導向次數過多'));
+        if (depth > maxRedirects) {
+          cleanup();
+          return reject(new Error('下載重新導向次數過多'));
+        }
         const req = https.get(
           curUrl,
           {
@@ -137,11 +144,13 @@ class GitHubUpdater {
             }
             if (res.statusCode !== 200) {
               res.resume();
+              cleanup();
               return reject(new Error(`下載失敗 HTTP ${res.statusCode}`));
             }
-            const total = parseInt(res.headers['content-length'] || '0', 10) || 0;
+            const headerLen = parseInt(res.headers['content-length'] || '0', 10) || 0;
+            const total = headerLen || expectedSize || 0;
             let received = 0;
-            const out = fs.createWriteStream(destPath);
+            const out = fs.createWriteStream(partPath);
             res.on('data', (chunk) => {
               received += chunk.length;
               if (total > 0 && typeof onProgress === 'function') {
@@ -149,13 +158,32 @@ class GitHubUpdater {
               }
             });
             res.pipe(out);
-            out.on('finish', () => out.close(() => resolve(destPath)));
-            out.on('error', reject);
-            res.on('error', reject);
+            out.on('finish', () => {
+              out.close(() => {
+                // 嚴格校驗下載位元組完整性，絕不讓不完整的檔案覆蓋原程式
+                const actualSize = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
+                if (actualSize === 0 || (expectedSize > 0 && actualSize !== expectedSize) || (headerLen > 0 && actualSize !== headerLen)) {
+                  cleanup();
+                  return reject(new Error(`檔案下載不完整（預期 ${expectedSize || headerLen} bytes，實際 ${actualSize} bytes）`));
+                }
+                try {
+                  fs.renameSync(partPath, destPath);
+                  resolve({ path: destPath, size: actualSize });
+                } catch (err) {
+                  cleanup();
+                  reject(err);
+                }
+              });
+            });
+            out.on('error', (err) => { cleanup(); reject(err); });
+            res.on('error', (err) => { cleanup(); reject(err); });
           }
         );
-        req.on('error', reject);
-        req.setTimeout(120000, () => req.destroy(new Error('下載更新檔逾時')));
+        req.on('error', (err) => { cleanup(); reject(err); });
+        req.setTimeout(120000, () => {
+          req.destroy(new Error('下載更新檔逾時'));
+          cleanup();
+        });
       };
       follow(urlString, 0);
     });
@@ -211,7 +239,11 @@ class GitHubUpdater {
     zip.extractAllTo(resolvedTarget, true);
   }
 
-  async downloadAndApplyUpdate() {
+  async downloadAndApplyUpdate(onBeforeExit) {
+    if (this.state.status === 'downloading' || this.state.status === 'applying') {
+      return { ok: false, message: '更新正在進行中，請稍候' };
+    }
+
     if (!this.state.latestVersion || !isNewerVersion(this.state.latestVersion, this.currentVersion)) {
       const check = await this.checkForUpdates(false);
       if (!check.ok || this.state.status !== 'available') {
@@ -219,7 +251,7 @@ class GitHubUpdater {
       }
     }
 
-    // 情境 1：未封裝目錄版 (win-unpacked) 且有輕量熱更新包 -> 2 秒極速熱更新並重啟
+    // 情境 1：未封裝目錄版 (win-unpacked) 且有輕量熱更新包 -> 極速熱更新並重啟
     if (this._canHotUpdateAppDir() && this.state.hotZipAsset) {
       this.state.status = 'downloading';
       this.state.progress = 0;
@@ -228,7 +260,7 @@ class GitHubUpdater {
 
       const zipDest = path.join(this.updatesDir, `app_${this.state.latestVersion}.zip`);
       try {
-        await this._downloadFile(this.state.hotZipAsset.url, zipDest, (pct) => {
+        await this._downloadFile(this.state.hotZipAsset.url, zipDest, this.state.hotZipAsset.size || 0, (pct) => {
           this.state.progress = pct;
           this._emit();
         });
@@ -238,6 +270,9 @@ class GitHubUpdater {
 
         this._safeExtractAppZip(zipDest, this.appDir);
         try { fs.unlinkSync(zipDest); } catch {}
+        if (typeof onBeforeExit === 'function') {
+          try { onBeforeExit(); } catch {}
+        }
 
         this.app.relaunch();
         this.app.exit(0);
@@ -250,7 +285,7 @@ class GitHubUpdater {
       }
     }
 
-    // 情境 2：單一攜帶版 .exe -> 下載新版 .exe，自動替換原檔並重啟（完整保留 UserData）
+    // 情境 2：單一攜帶版 .exe -> 下載新版 .exe，透過隱藏的 VBS + PowerShell 腳本無彈窗替換並重啟
     const portableExePath = process.env.PORTABLE_EXECUTABLE_FILE;
     if (portableExePath && this.state.exeAsset && process.platform === 'win32') {
       this.state.status = 'downloading';
@@ -259,57 +294,111 @@ class GitHubUpdater {
       this._emit();
 
       const downloadedExe = path.join(this.updatesDir, this.state.exeAsset.name);
+      const expectedExeSize = this.state.exeAsset.size || 0;
       try {
-        await this._downloadFile(this.state.exeAsset.url, downloadedExe, (pct) => {
+        const dlInfo = await this._downloadFile(this.state.exeAsset.url, downloadedExe, expectedExeSize, (pct) => {
           this.state.progress = pct;
           this._emit();
         });
 
-        // 驗證為有效 Windows PE 執行檔 (MZ)
+        // 驗證為有效 Windows PE 執行檔 (MZ) 且大小相符
         const fd = fs.openSync(downloadedExe, 'r');
         const head = Buffer.alloc(2);
         fs.readSync(fd, head, 0, 2, 0);
         fs.closeSync(fd);
-        if (head.toString('ascii') !== 'MZ') {
-          throw new Error('下載的執行檔格式無效');
+        if (head.toString('ascii') !== 'MZ' || dlInfo.size < 10 * 1024 * 1024) {
+          try { fs.unlinkSync(downloadedExe); } catch {}
+          throw new Error('下載的執行檔格式或大小異常');
         }
 
         this.state.status = 'applying';
-        this.state.message = '下載完成，正在重啟並自動替換為新版本...';
+        this.state.message = '下載校驗完成，正在背景替換並重啟新版本...';
         this._emit();
 
         const targetDir = path.dirname(portableExePath);
         const targetNewExe = path.join(targetDir, this.state.exeAsset.name);
-        const scriptPath = path.join(this.updatesDir, 'apply-update.cmd');
-        const oldExeEsc = portableExePath.replace(/"/g, '""');
-        const newSrcEsc = downloadedExe.replace(/"/g, '""');
-        const newDstEsc = targetNewExe.replace(/"/g, '""');
+        const vbsPath = path.join(this.updatesDir, 'launch-update.vbs');
+        const logPath = path.join(this.updatesDir, 'last-update.log');
 
-        const cmdLines = [
-          '@echo off',
-          'chcp 65001 >nul',
-          'timeout /t 2 /nobreak >nul',
-          `:waitloop`,
-          `tasklist /FI "PID eq ${process.pid}" 2>nul | find "${process.pid}" >nul`,
-          'if not errorlevel 1 (',
-          '  timeout /t 1 /nobreak >nul',
-          '  goto waitloop',
-          ')',
-          `move /Y "${newSrcEsc}" "${newDstEsc}" >nul`,
-          `if /I not "${oldExeEsc}"=="${newDstEsc}" del /F /Q "${oldExeEsc}" >nul 2>&1`,
-          `start "" "${newDstEsc}"`,
-          `del /F /Q "%~f0" >nul 2>&1`
-        ];
-        fs.writeFileSync(scriptPath, cmdLines.join('\r\n'), 'utf-8');
+        const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+        const psScript = [
+          `$ErrorActionPreference = 'Continue'`,
+          `$logFile = ${psQuote(logPath)}`,
+          `function Write-Log($m) { Add-Content -LiteralPath $logFile -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $m) -Encoding UTF8 }`,
+          `Set-Content -LiteralPath $logFile -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] Start update to ${this.state.latestVersion} (expected ${dlInfo.size} bytes)") -Encoding UTF8`,
+          `$targetPid = ${process.pid}`,
+          `$expectedBytes = ${dlInfo.size}`,
+          `$newSrc = ${psQuote(downloadedExe)}`,
+          `$newDst = ${psQuote(targetNewExe)}`,
+          `$oldExe = ${psQuote(portableExePath)}`,
+          `$vbsSelf = ${psQuote(vbsPath)}`,
+          `Write-Log "Waiting for PID $targetPid to exit..."`,
+          `try { Wait-Process -Id $targetPid -Timeout 12 -ErrorAction SilentlyContinue } catch {}`,
+          `Start-Sleep -Milliseconds 900`,
+          `$moved = $false`,
+          `for ($i = 0; $i -lt 20; $i++) {`,
+          `  try {`,
+          `    if (Test-Path -LiteralPath $newSrc) {`,
+          `      $srcLen = (Get-Item -LiteralPath $newSrc).Length`,
+          `      if ($srcLen -ne $expectedBytes) { Write-Log "Size mismatch: $srcLen != $expectedBytes"; break }`,
+          `      Copy-Item -LiteralPath $newSrc -Destination $newDst -Force -ErrorAction Stop`,
+          `      $dstLen = (Get-Item -LiteralPath $newDst).Length`,
+          `      if ($dstLen -eq $expectedBytes) {`,
+          `        Remove-Item -LiteralPath $newSrc -Force -ErrorAction SilentlyContinue`,
+          `        $moved = $true`,
+          `        break`,
+          `      }`,
+          `    }`,
+          `  } catch {`,
+          `    Write-Log ("Copy retry " + $i + ": " + $_.Exception.Message)`,
+          `    Start-Sleep -Milliseconds 350`,
+          `  }`,
+          `}`,
+          `if ($moved) {`,
+          `  Write-Log "Verified new exe at $newDst ($expectedBytes bytes)"`,
+          `  if ($oldExe.ToLower() -ne $newDst.ToLower()) {`,
+          `    for ($j = 0; $j -lt 12; $j++) {`,
+          `      try {`,
+          `        if (Test-Path -LiteralPath $oldExe) { Remove-Item -LiteralPath $oldExe -Force -ErrorAction Stop }`,
+          `        Write-Log "Removed old exe $oldExe"`,
+          `        break`,
+          `      } catch {`,
+          `        Start-Sleep -Milliseconds 350`,
+          `      }`,
+          `    }`,
+          `  }`,
+          `  Write-Log "Launching $newDst"`,
+          `  Start-Process -FilePath $newDst`,
+          `} else {`,
+          `  Write-Log "ERROR: Update aborted safely; original exe kept intact"`,
+          `}`,
+          `Remove-Item -LiteralPath $vbsSelf -Force -ErrorAction SilentlyContinue`
+        ].join('\n');
 
-        const child = spawn('cmd.exe', ['/c', scriptPath], {
+        // 透過 UTF-16LE Base64 -EncodedCommand 與純 ASCII VBS 啟動，徹底支援中文路徑且在 Windows 11 完全無黑窗
+        const encodedCmd = Buffer.from(psScript, 'utf16le').toString('base64');
+        const vbsScript = [
+          'Set sh = CreateObject("WScript.Shell")',
+          `sh.Run "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ${encodedCmd}", 0, False`
+        ].join('\r\n');
+        fs.writeFileSync(vbsPath, vbsScript, 'ascii');
+
+        if (typeof onBeforeExit === 'function') {
+          try { onBeforeExit(); } catch {}
+        }
+
+        const child = spawn('wscript.exe', ['//B', '//Nologo', vbsPath], {
           detached: true,
           stdio: 'ignore',
           windowsHide: true
         });
         child.unref();
 
-        this.app.quit();
+        // 立即乾淨退出舊程序，釋放單一實例鎖與外殼 exe 鎖定
+        setTimeout(() => {
+          this.app.exit(0);
+        }, 150);
+
         return { ok: true, mode: 'portable-exe' };
       } catch (err) {
         this.state.status = 'error';
@@ -319,7 +408,7 @@ class GitHubUpdater {
       }
     }
 
-    // 開發模式或非 Windows：開啓 Release 頁面
+    // 開發模式或非 Windows：開啟 Release 頁面
     return {
       ok: false,
       openUrl: this.state.releaseUrl,

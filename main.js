@@ -3467,7 +3467,11 @@ if (gotSingleInstanceLock) {
     ipcMain.handle('updater:get', () => updater.getState());
     ipcMain.handle('updater:check', () => updater.checkForUpdates(false));
     ipcMain.handle('updater:apply', async () => {
-      const res = await updater.downloadAndApplyUpdate();
+      const res = await updater.downloadAndApplyUpdate(() => {
+        saveWindowStateNow();
+        persistSessionNow();
+        store.flushPendingWrites();
+      });
       if (!res.ok && res.openUrl) {
         createTab(res.openUrl, true);
       }
