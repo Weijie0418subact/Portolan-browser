@@ -197,6 +197,7 @@ const updater = new GitHubUpdater({
 let mainWindow = null;
 let overlayView = null;
 let overlayReady = false;
+let pendingOverlayPayload = null;
 let incognitoSession = null;
 const incognitoPermissions = new Map();
 
@@ -698,7 +699,8 @@ function updateActiveViewBounds() {
 }
 
 function showOverlay(mode, bounds, renderPayload, focusOverlay = false) {
-  if (!overlayView || !overlayReady || !mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!overlayView) ensureOverlayView();
   overlayState = {
     mode,
     x: bounds.x || 0,
@@ -707,12 +709,17 @@ function showOverlay(mode, bounds, renderPayload, focusOverlay = false) {
     height: bounds.height || 140,
     maxHeight: bounds.maxHeight || 520
   };
-  syncContentViews();
-  overlayView.webContents.send('overlay:render', {
+  const fullPayload = {
     mode,
     theme: getOverlayThemePayload(),
     ...renderPayload
-  });
+  };
+  if (!overlayReady) {
+    pendingOverlayPayload = { payload: fullPayload, focusOverlay };
+    return;
+  }
+  syncContentViews();
+  overlayView.webContents.send('overlay:render', fullPayload);
   if (focusOverlay) {
     overlayView.webContents.focus();
   }
@@ -4315,7 +4322,8 @@ function getRestoredWindowBounds() {
   return { x, y, width: saved.width, height: saved.height, isMaximized: saved.isMaximized };
 }
 
-function initOverlayView() {
+function ensureOverlayView() {
+  if (overlayView || !mainWindow || mainWindow.isDestroyed()) return;
   overlayView = new WebContentsView({
     webPreferences: {
       preload: path.join(__dirname, 'overlay-preload.js'),
@@ -4329,7 +4337,15 @@ function initOverlayView() {
   attachShortcuts(overlayView.webContents);
   overlayView.webContents.on('did-finish-load', () => {
     overlayReady = true;
-    syncContentViews();
+    if (pendingOverlayPayload && overlayState.mode) {
+      const { payload, focusOverlay } = pendingOverlayPayload;
+      pendingOverlayPayload = null;
+      syncContentViews();
+      overlayView.webContents.send('overlay:render', payload);
+      if (focusOverlay) overlayView.webContents.focus();
+    } else {
+      syncContentViews();
+    }
   });
   overlayView.webContents.loadFile(OVERLAY_HTML_PATH).catch((err) => {
     console.error('載入浮動彈出層失敗:', err.message);
@@ -4377,8 +4393,11 @@ function createWindow() {
 
   if (winBounds.isMaximized) mainWindow.maximize();
 
-  initOverlayView();
   attachShortcuts(mainWindow.webContents);
+  // 延遲預熱透明浮動視圖，避免啟動瞬間與主視窗、首個分頁爭搶 CPU / 行程初始化
+  mainWindow.webContents.once('did-finish-load', () => {
+    setTimeout(() => ensureOverlayView(), 350);
+  });
 
   // Windows 原生滑鼠側鍵與多媒體瀏覽器按鍵支援 (Mouse 4 / Mouse 5 Back & Forward)
   mainWindow.on('app-command', (_e, cmd) => {
@@ -4619,17 +4638,24 @@ if (gotSingleInstanceLock) {
     setupDownloadHandler(defaultSes);
     setupPermissionHandler(defaultSes, false);
     extManager.attach(defaultSes);
-    await extManager.loadAllInstalled();
-
     createWindow();
 
-    adBlocker.initEngine(() => {
-      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
-      sendState();
+    // 視窗建立後再非同步載入擴充與背景任務，徹底消除啟動畫面阻塞
+    setImmediate(() => {
+      extManager.loadAllInstalled()
+        .then(() => sendState())
+        .catch(() => {});
     });
+
+    setTimeout(() => {
+      adBlocker.initEngine(() => {
+        broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+        sendState();
+      });
+    }, 2500);
     setTimeout(() => {
       warmBookmarkFolderFavicons().catch(() => {});
-    }, 1500);
+    }, 3500);
 
     updater.onChange((st) => {
       updateActiveViewBounds();
@@ -4638,7 +4664,7 @@ if (gotSingleInstanceLock) {
     });
     setTimeout(() => {
       updater.checkForUpdates(true).catch(() => {});
-    }, 5000);
+    }, 6000);
 
     // 初始化與分頁導覽
     ipcMain.handle('browser:init', () => {

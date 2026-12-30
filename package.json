@@ -1,6 +1,6 @@
 {
   "name": "portolan",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Portolan — A lightweight portable Chromium-based browser with extensions, adblock & chrome web store support",
   "main": "main.js",
   "scripts": {
@@ -8,6 +8,7 @@
     "build:win-dir": "electron-builder --win dir",
     "build:win-zip": "electron-builder --win zip",
     "build:win-exe": "electron-builder --win portable",
+    "build:win-all": "electron-builder --win zip portable",
     "build:mac": "electron-builder --mac zip"
   },
   "dependencies": {

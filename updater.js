@@ -274,6 +274,7 @@ class GitHubUpdater {
           try { onBeforeExit(); } catch {}
         }
 
+        try { this.app.releaseSingleInstanceLock(); } catch {}
         this.app.relaunch();
         this.app.exit(0);
         return { ok: true, mode: 'hot-zip' };
