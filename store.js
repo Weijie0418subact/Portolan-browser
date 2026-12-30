@@ -31,6 +31,40 @@ const BUILTIN_WALLPAPERS = [
 const BUILTIN_WALLPAPER_IDS = new Set(BUILTIN_WALLPAPERS.map((w) => w.id));
 const STARTUP_MODES = ['newtab', 'home', 'restore'];
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+const DEFAULT_TOOLBAR_BUTTONS = {
+  home: true,
+  split: true,
+  pip: false,
+  screenshot: true,
+  darkWeb: true,
+  sidePanel: true,
+  extensions: true,
+  downloads: true
+};
+
+function normalizeToolbarButtons(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (const [k, defVal] of Object.entries(DEFAULT_TOOLBAR_BUTTONS)) {
+    out[k] = typeof src[k] === 'boolean' ? src[k] : defVal;
+  }
+  return out;
+}
+
+function normalizeHostZoomLevels(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const out = {};
+  let count = 0;
+  for (const [host, val] of Object.entries(src)) {
+    if (count >= 300) break;
+    const z = Number(val);
+    if (host && Number.isFinite(z) && z >= 0.25 && z <= 5 && Math.abs(z - 1) > 0.005) {
+      out[host.toLowerCase()] = Number(z.toFixed(2));
+      count += 1;
+    }
+  }
+  return out;
+}
 
 function makeId(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -297,6 +331,17 @@ class PortableStore {
     return this.notes;
   }
 
+  appendNoteSnippet(text, sourceTitle = '', sourceUrl = '') {
+    const clean = String(text || '').trim();
+    if (!clean) return this.notes;
+    const stamp = new Date().toLocaleString('zh-TW', { hour12: false });
+    const header = sourceUrl ? `[${sourceTitle || sourceUrl}](${sourceUrl}) · ${stamp}` : stamp;
+    const block = `> ${clean.replace(/\r?\n/g, '\n> ')}\n— ${header}\n`;
+    const cur = this.notes.content || '';
+    const sep = cur && !cur.endsWith('\n\n') ? (cur.endsWith('\n') ? '\n' : '\n\n') : '';
+    return this.saveNotes(`${cur}${sep}${block}`);
+  }
+
   // ==========================================
   // 視窗位置與上次分頁工作階段 (Window State & Session)
   // ==========================================
@@ -369,6 +414,11 @@ class PortableStore {
       tabBarPosition: 'top', // 'top' | 'bottom'
       bookmarksBarPosition: 'top', // 'top' | 'bottom'
       showStatusBar: true,
+      sidePanelWidth: 360,
+      openLinksNextToActive: true,
+      searchSuggestions: true,
+      toolbarButtons: { ...DEFAULT_TOOLBAR_BUTTONS },
+      hostZoomLevels: {},
       httpsFirst: false,
       doNotTrack: true,
       downloadDir: ''
@@ -418,6 +468,11 @@ class PortableStore {
       tabBarPosition: saved.tabBarPosition === 'bottom' ? 'bottom' : 'top',
       bookmarksBarPosition: saved.bookmarksBarPosition === 'bottom' ? 'bottom' : 'top',
       showStatusBar: typeof saved.showStatusBar === 'boolean' ? saved.showStatusBar : true,
+      sidePanelWidth: clampNumber(saved.sidePanelWidth, 280, 640, 360),
+      openLinksNextToActive: typeof saved.openLinksNextToActive === 'boolean' ? saved.openLinksNextToActive : true,
+      searchSuggestions: typeof saved.searchSuggestions === 'boolean' ? saved.searchSuggestions : true,
+      toolbarButtons: normalizeToolbarButtons(saved.toolbarButtons),
+      hostZoomLevels: normalizeHostZoomLevels(saved.hostZoomLevels),
       httpsFirst: typeof saved.httpsFirst === 'boolean' ? saved.httpsFirst : false,
       doNotTrack: typeof saved.doNotTrack === 'boolean' ? saved.doNotTrack : true,
       downloadDir: typeof saved.downloadDir === 'string' ? saved.downloadDir.trim() : ''
@@ -549,6 +604,24 @@ class PortableStore {
     }
     if (typeof patch.showStatusBar === 'boolean') {
       this.settings.showStatusBar = patch.showStatusBar;
+    }
+    if (patch.sidePanelWidth !== undefined) {
+      this.settings.sidePanelWidth = clampNumber(patch.sidePanelWidth, 280, 640, this.settings.sidePanelWidth || 360);
+    }
+    if (typeof patch.openLinksNextToActive === 'boolean') {
+      this.settings.openLinksNextToActive = patch.openLinksNextToActive;
+    }
+    if (typeof patch.searchSuggestions === 'boolean') {
+      this.settings.searchSuggestions = patch.searchSuggestions;
+    }
+    if (patch.toolbarButtons && typeof patch.toolbarButtons === 'object') {
+      this.settings.toolbarButtons = normalizeToolbarButtons({
+        ...this.settings.toolbarButtons,
+        ...patch.toolbarButtons
+      });
+    }
+    if (patch.hostZoomLevels && typeof patch.hostZoomLevels === 'object') {
+      this.settings.hostZoomLevels = normalizeHostZoomLevels(patch.hostZoomLevels);
     }
     if (typeof patch.httpsFirst === 'boolean') {
       this.settings.httpsFirst = patch.httpsFirst;
@@ -1088,6 +1161,96 @@ class PortableStore {
   _loadHistory() {
     const raw = this._loadJson(this.historyFile, []);
     return Array.isArray(raw) ? raw : [];
+  }
+
+  getHostZoom(host) {
+    if (!host) return 1;
+    const map = this.settings.hostZoomLevels || {};
+    const z = Number(map[String(host).toLowerCase()]);
+    return Number.isFinite(z) && z >= 0.25 && z <= 5 ? z : 1;
+  }
+
+  setHostZoom(host, zoomFactor) {
+    if (!host) return;
+    const key = String(host).toLowerCase();
+    const map = { ...(this.settings.hostZoomLevels || {}) };
+    const z = Number(zoomFactor);
+    if (!Number.isFinite(z) || Math.abs(z - 1) <= 0.005) {
+      if (map[key] === undefined) return;
+      delete map[key];
+    } else {
+      map[key] = Number(Math.min(5, Math.max(0.25, z)).toFixed(2));
+    }
+    this.settings.hostZoomLevels = normalizeHostZoomLevels(map);
+    this._saveJson(this.settingsFile, this.settings);
+  }
+
+  searchLocalSuggestions(query = '', limit = 7) {
+    const q = String(query || '').trim().toLowerCase();
+    const folderMap = new Map(
+      this.bookmarks.filter((b) => b.type === 'folder').map((f) => [f.id, f.title])
+    );
+    const seenUrls = new Set();
+    const scored = [];
+
+    const scoreEntry = (title, url, baseBoost) => {
+      const cleanUrl = String(url || '');
+      const urlNoProto = cleanUrl.replace(/^https?:\/\/(www\.)?/i, '').toLowerCase();
+      const tLower = String(title || '').toLowerCase();
+      if (!q) return baseBoost;
+      let s = 0;
+      if (urlNoProto.startsWith(q)) s = 120;
+      else if (tLower.startsWith(q)) s = 105;
+      else if (urlNoProto.includes('.' + q) || urlNoProto.includes('/' + q)) s = 88;
+      else if (tLower.includes(q)) s = 76;
+      else if (urlNoProto.includes(q)) s = 62;
+      return s > 0 ? s + baseBoost : 0;
+    };
+
+    for (const bm of this.bookmarks) {
+      if (bm.type === 'folder' || !bm.url) continue;
+      const sc = scoreEntry(bm.title, bm.url, 18);
+      if (sc <= 0) continue;
+      const normKey = bm.url.replace(/\/$/, '').toLowerCase();
+      if (seenUrls.has(normKey)) continue;
+      seenUrls.add(normKey);
+      scored.push({
+        score: sc,
+        kind: 'bookmark',
+        title: bm.title || bm.url,
+        subtitle: bm.url,
+        url: bm.url,
+        favicon: bm.favicon || '',
+        icon: 'star',
+        badge: bm.parentId && folderMap.has(bm.parentId) ? `書籤 · ${folderMap.get(bm.parentId)}` : '書籤'
+      });
+    }
+
+    const maxHistoryScan = Math.min(this.history.length, 400);
+    for (let i = 0; i < maxHistoryScan; i++) {
+      const h = this.history[i];
+      if (!h || !h.url) continue;
+      const recencyBoost = Math.max(0, 12 - Math.floor(i / 15));
+      const sc = scoreEntry(h.title, h.url, recencyBoost);
+      if (sc <= 0) continue;
+      const normKey = h.url.replace(/\/$/, '').toLowerCase();
+      if (seenUrls.has(normKey)) continue;
+      seenUrls.add(normKey);
+      scored.push({
+        score: sc,
+        kind: 'history',
+        historyId: h.id,
+        title: h.title || h.url,
+        subtitle: h.url,
+        url: h.url,
+        favicon: h.favicon || '',
+        icon: 'history',
+        badge: ''
+      });
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, limit);
   }
 
   getHistory(query = '', limit = 300) {

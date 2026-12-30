@@ -35,9 +35,9 @@
       --incognito-ink: #d7c7ff;
       --top-bar-height: 120px;
       --bottom-bar-height: 26px;
+      --side-panel-width: 360px;
     }
 
-    /* 改套用在 :root.theme-light，避免覆寫 JS 動態設定在 :root 的主題色票變數 */
     :root.theme-light {
       --text-primary: #1f1f1f;
       --text-secondary: #444746;
@@ -63,7 +63,6 @@
 
     body.window-blurred { --frame-bg: var(--frame-bg-blur); }
 
-    /* 全域非線性關鍵幀 */
     @keyframes tabEnter {
       from { opacity: 0; transform: translateY(6px) scale(0.95); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -135,6 +134,13 @@
     }
     .tabs-strip::-webkit-scrollbar { display: none; }
 
+    /* Chrome 式連續點擊 × 關閉分頁寬度鎖定：游標離開分頁列前不縮小／跳動寬度 */
+    .tabs-strip.closing-lock .tab:not(.pinned) {
+      flex: 0 0 var(--locked-tab-width, 224px);
+      width: var(--locked-tab-width, 224px);
+      min-width: var(--locked-tab-width, 224px);
+    }
+
     .tab-group-pill {
       height: 22px;
       margin-bottom: 6px;
@@ -152,7 +158,7 @@
       gap: 4px;
       cursor: pointer;
       flex-shrink: 0;
-      animation: popSpring 0.26s var(--ease-spring);
+      animation: popSpring 0.24s var(--ease-spring);
       transition: transform 0.2s var(--ease-spring), filter 0.18s var(--ease-smooth);
     }
     .tab-group-pill:hover { filter: brightness(1.08); transform: translateY(-1px); }
@@ -174,12 +180,11 @@
       isolation: isolate;
       flex-shrink: 1;
       transition:
-        background-color 0.22s var(--ease-out-expo),
-        color 0.18s var(--ease-smooth),
-        opacity 0.22s var(--ease-smooth),
-        flex-basis 0.24s var(--ease-out-expo);
+        background-color 0.18s var(--ease-out-expo),
+        color 0.16s var(--ease-smooth),
+        opacity 0.2s var(--ease-smooth);
     }
-    .tab.entering { animation: tabEnter 0.26s var(--ease-out-expo); }
+    .tab.entering { animation: tabEnter 0.22s var(--ease-out-expo); }
     .tab.sleeping { opacity: 0.56; }
     .tab.sleeping:hover { opacity: 0.85; }
     .tab.pinned {
@@ -189,6 +194,20 @@
       padding: 0;
       justify-content: center;
       gap: 0;
+    }
+    .tab.in-split::after {
+      content: "";
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 2px;
+      height: 2px;
+      border-radius: 2px;
+      background: color-mix(in srgb, var(--accent) 65%, transparent);
+      pointer-events: none;
+    }
+    .tab.active.in-split::after {
+      display: none;
     }
     .tab.drag-over-left { box-shadow: inset 3px 0 0 var(--accent); }
     .tab.drag-over-right { box-shadow: inset -3px 0 0 var(--accent); }
@@ -239,7 +258,7 @@
       opacity: 0;
       transform: scale(0.97);
       z-index: -1;
-      transition: opacity 0.18s var(--ease-smooth), transform 0.22s var(--ease-out-expo);
+      transition: opacity 0.16s var(--ease-smooth), transform 0.2s var(--ease-out-expo);
     }
     .tab:not(.active):hover::before { opacity: 1; transform: scale(1); }
     .tab:not(.active):hover { color: var(--text-primary); }
@@ -279,7 +298,9 @@
       height: 2.5px;
       border-radius: 0 0 3px 3px;
       pointer-events: none;
+      display: none;
     }
+    .tab-group-underline.show { display: block; }
 
     .tab-sep {
       position: absolute;
@@ -290,7 +311,7 @@
       background: var(--divider-tab);
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.16s ease;
+      transition: opacity 0.14s ease;
     }
     .tab:not(.active):not(:hover):not(:has(+ .tab.active)):not(:has(+ .tab:hover)) .tab-sep { opacity: 1; }
 
@@ -313,6 +334,9 @@
     }
     .tab-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .tab.active .tab-title { font-weight: 500; }
+    .tab.pinned .tab-title,
+    .tab.pinned .tab-close,
+    .tab.pinned .tab-audio-btn { display: none !important; }
 
     .tab-incognito-dot {
       width: 7px;
@@ -320,7 +344,17 @@
       border-radius: 50%;
       background: var(--incognito-ink);
       flex-shrink: 0;
+      display: none;
     }
+    .tab-incognito-dot.show { display: inline-block; }
+
+    .tab-split-badge {
+      color: var(--accent);
+      display: none;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .tab-split-badge.show { display: flex; }
 
     .tab-audio-btn,
     .tab-close {
@@ -335,9 +369,10 @@
       justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
-      transition: background-color 0.16s var(--ease-smooth), color 0.16s var(--ease-smooth), transform 0.2s var(--ease-spring);
+      transition: background-color 0.14s var(--ease-smooth), color 0.14s var(--ease-smooth), transform 0.18s var(--ease-spring);
     }
-    .tab-audio-btn { color: var(--accent); }
+    .tab-audio-btn { color: var(--accent); display: none; }
+    .tab-audio-btn.show { display: flex; }
     .tab-audio-btn.muted { color: var(--text-secondary); }
     .tab-audio-btn:hover, .tab-close:hover { background: var(--active-circle); color: var(--text-primary); }
     .tab-audio-btn:active, .tab-close:active { transform: scale(0.84); }
@@ -376,7 +411,6 @@
       transition: background-color 0.28s var(--ease-smooth);
     }
 
-    /* 頁面載入頂部非線性進度條 */
     .load-progress-track {
       position: absolute;
       left: 0;
@@ -410,15 +444,16 @@
       flex-shrink: 0;
       position: relative;
       transition:
-        background-color 0.18s var(--ease-smooth),
-        color 0.18s var(--ease-smooth),
-        transform 0.22s var(--ease-spring),
-        opacity 0.18s var(--ease-smooth);
+        background-color 0.16s var(--ease-smooth),
+        color 0.16s var(--ease-smooth),
+        transform 0.2s var(--ease-spring),
+        opacity 0.16s var(--ease-smooth);
     }
     .icon-btn:hover:not(:disabled) { background: var(--hover-circle); color: var(--text-primary); }
     .icon-btn:active:not(:disabled) { background: var(--active-circle); transform: scale(0.88); }
     .icon-btn.panel-active { background: var(--active-circle); color: var(--accent); }
     .icon-btn:disabled { opacity: 0.34; cursor: default; }
+    .icon-btn.tb-hidden { display: none; }
 
     .omnibox {
       flex: 1;
@@ -433,9 +468,9 @@
       gap: 2px;
       border: 2px solid transparent;
       transition:
-        background-color 0.22s var(--ease-smooth),
-        border-color 0.22s var(--ease-out-expo),
-        box-shadow 0.26s var(--ease-out-expo);
+        background-color 0.2s var(--ease-smooth),
+        border-color 0.2s var(--ease-out-expo),
+        box-shadow 0.24s var(--ease-out-expo);
     }
     .omnibox:hover:not(.focused) { background: var(--omnibox-hover); }
     .omnibox.focused {
@@ -458,7 +493,7 @@
       font-size: 12px;
       cursor: pointer;
       flex-shrink: 0;
-      transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring);
+      transition: background-color 0.16s var(--ease-smooth), color 0.16s var(--ease-smooth), transform 0.2s var(--ease-spring);
     }
     .site-info-btn:hover { background: var(--hover-circle); color: var(--text-primary); }
     .site-info-btn:active { transform: scale(0.92); }
@@ -498,7 +533,7 @@
       gap: 3px;
       cursor: pointer;
       font-family: inherit;
-      transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), transform 0.22s var(--ease-spring);
+      transition: background-color 0.16s var(--ease-smooth), color 0.16s var(--ease-smooth), transform 0.2s var(--ease-spring);
     }
     .omni-action-btn:hover { background: var(--hover-circle); color: var(--text-primary); }
     .omni-action-btn:active { transform: scale(0.86); }
@@ -507,6 +542,13 @@
     .omni-action-btn.shield-off { color: var(--danger); }
     .omni-action-btn.shield-paused { color: var(--warn); }
     .omni-action-btn.shield-active { color: var(--success); }
+
+    .omni-clear-btn { display: none; }
+    .omnibox.focused.has-text .omni-clear-btn { display: flex; }
+
+    .omni-copy-btn { display: none; }
+    .omnibox:hover:not(.focused).has-real-url .omni-copy-btn { display: flex; }
+    .omni-copy-btn.copied { display: flex !important; color: var(--success); }
 
     .zoom-pill {
       display: none;
@@ -602,7 +644,7 @@
       gap: 6px;
       cursor: pointer;
       flex-shrink: 0;
-      transition: background-color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring), box-shadow 0.18s ease;
+      transition: background-color 0.16s var(--ease-smooth), transform 0.18s var(--ease-spring), box-shadow 0.16s ease;
     }
     .bookmark-item:hover { background: var(--hover-circle); }
     .bookmark-item:active { transform: scale(0.94); }
@@ -644,37 +686,7 @@
     }
     .side-folder-children.open { display: flex; }
 
-    /* 4. 頁面內搜尋列（42px） */
-    .find-bar {
-      height: 42px;
-      background: var(--toolbar-bg);
-      border-bottom: 1px solid var(--border-subtle);
-      display: none;
-      align-items: center;
-      justify-content: flex-end;
-      padding: 0 12px;
-      gap: 6px;
-      animation: barSlideDown 0.24s var(--ease-out-expo);
-    }
-    body.find-open .find-bar { display: flex; }
-    .find-input {
-      width: 240px;
-      height: 28px;
-      padding: 0 12px;
-      border-radius: 14px;
-      border: 1px solid var(--border-subtle);
-      background: var(--omnibox-bg);
-      color: var(--text-primary);
-      font-family: inherit;
-      font-size: 12.5px;
-      outline: none;
-      user-select: text;
-      transition: border-color 0.2s var(--ease-smooth), box-shadow 0.2s var(--ease-smooth);
-    }
-    .find-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
-    .find-count { font-size: 12px; color: var(--text-secondary); min-width: 44px; text-align: center; }
-
-    /* 5. 瀏覽器內建權限提示條（46px，取代系統彈窗） */
+    /* 4. 瀏覽器內建權限提示條、Chrome 商店條、GitHub 更新條 */
     .permission-bar {
       height: 46px;
       background: var(--panel-surface);
@@ -713,12 +725,7 @@
       white-space: nowrap;
     }
     .perm-origin { font-weight: 600; color: var(--accent); }
-    .perm-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
+    .perm-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .perm-remember {
       display: inline-flex;
       align-items: center;
@@ -743,14 +750,9 @@
     }
     .perm-btn:hover { background: var(--hover-circle); }
     .perm-btn:active { transform: scale(0.93); }
-    .perm-btn.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: var(--accent-ink);
-    }
+    .perm-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
     .perm-btn.primary:hover { filter: brightness(1.06); }
 
-    /* Chrome 線上應用程式商店一鍵安裝提示條（44px）與 GitHub 更新提示條（44px） */
     .cws-bar,
     .update-bar {
       height: 44px;
@@ -766,7 +768,6 @@
     body.cws-open .cws-bar { display: flex; }
     body.update-open .update-bar { display: flex; }
 
-    /* 拖曳文字或網址至分頁列／網址列／書籤列的高亮回饋 */
     .drop-target-active {
       outline: 2px dashed var(--accent);
       outline-offset: -3px;
@@ -774,13 +775,67 @@
       transition: background-color 0.16s var(--ease-out-expo), outline-color 0.16s ease;
     }
 
-    /* 6. 統一多工具右側面板（360px） */
+    /* 5. 雙分頁並排分割線與焦點亮條（露出於左右 WebContentsView 間隙） */
+    .split-header-track {
+      position: fixed;
+      top: var(--top-bar-height);
+      left: 0;
+      right: var(--active-panel-offset, 0px);
+      height: 3px;
+      background: var(--border-subtle);
+      display: none;
+      pointer-events: none;
+      z-index: 4;
+    }
+    body.split-active .split-header-track { display: flex; }
+    .split-header-left,
+    .split-header-right {
+      height: 100%;
+      transition: background-color 0.18s ease;
+    }
+    .split-header-left.focused,
+    .split-header-right.focused {
+      background: var(--accent);
+    }
+    .split-resizer {
+      position: fixed;
+      top: var(--top-bar-height);
+      bottom: var(--bottom-bar-height);
+      width: 6px;
+      background: var(--frame-bg);
+      cursor: col-resize;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 6;
+      transition: background-color 0.15s ease;
+    }
+    body.split-active .split-resizer { display: flex; }
+    .split-resizer::after {
+      content: "";
+      width: 2px;
+      height: 36px;
+      border-radius: 2px;
+      background: var(--border-subtle);
+      transition: background-color 0.15s ease, height 0.15s ease;
+    }
+    .split-resizer:hover,
+    .split-resizer.dragging {
+      background: color-mix(in srgb, var(--accent) 28%, var(--frame-bg));
+    }
+    .split-resizer:hover::after,
+    .split-resizer.dragging::after {
+      background: var(--accent);
+      height: 54px;
+    }
+
+    /* 6. 統一多工具右側面板（可拖曳調整寬度 280px ~ 640px） */
     .side-panel-host {
       position: fixed;
       top: var(--top-bar-height);
       right: 0;
       bottom: var(--bottom-bar-height);
-      width: 360px;
+      width: var(--side-panel-width);
       background: var(--frame-bg);
       padding: 8px 8px 8px 6px;
       display: none;
@@ -788,7 +843,20 @@
     }
     .side-panel-host.open {
       display: flex;
-      animation: panelSlideIn 0.28s var(--ease-out-expo);
+      animation: panelSlideIn 0.24s var(--ease-out-expo);
+    }
+    .side-panel-resizer {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 6px;
+      cursor: ew-resize;
+      z-index: 5;
+    }
+    .side-panel-resizer:hover,
+    .side-panel-resizer.dragging {
+      background: color-mix(in srgb, var(--accent) 45%, transparent);
     }
     .side-panel-card {
       flex: 1;
@@ -818,7 +886,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), transform 0.22s var(--ease-spring);
+      transition: background-color 0.16s var(--ease-smooth), color 0.16s var(--ease-smooth), transform 0.2s var(--ease-spring);
     }
     .side-tab-btn:hover { background: var(--hover-circle); color: var(--text-primary); }
     .side-tab-btn:active { transform: scale(0.88); }
@@ -838,7 +906,7 @@
       display: none;
       flex-direction: column;
       gap: 12px;
-      animation: tabEnter 0.22s var(--ease-out-expo);
+      animation: tabEnter 0.2s var(--ease-out-expo);
     }
     .panel-pane.active { display: flex; }
 
@@ -863,7 +931,7 @@
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
-      transition: background-color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring), filter 0.18s ease;
+      transition: background-color 0.16s var(--ease-smooth), transform 0.18s var(--ease-spring), filter 0.16s ease;
     }
     .action-btn:hover { background: var(--hover-circle); }
     .action-btn:active { transform: scale(0.94); }
@@ -916,7 +984,7 @@
       justify-content: space-between;
       gap: 8px;
       font-size: 12px;
-      transition: border-color 0.18s var(--ease-smooth), transform 0.2s var(--ease-spring), background-color 0.18s ease;
+      transition: border-color 0.16s var(--ease-smooth), transform 0.18s var(--ease-spring), background-color 0.16s ease;
     }
     .card-item.clickable { cursor: pointer; }
     .card-item.clickable:hover { border-color: var(--accent); transform: translateY(-1px); }
@@ -924,13 +992,7 @@
     .card-name { font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .card-name.read-done { text-decoration: line-through; opacity: 0.6; }
     .card-sub { font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
-    .card-warn {
-      font-size: 10.5px;
-      color: var(--warn);
-      margin-top: 4px;
-      line-height: 1.4;
-      white-space: normal;
-    }
+    .card-warn { font-size: 10.5px; color: var(--warn); margin-top: 4px; line-height: 1.4; white-space: normal; }
     .card-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
     .input-row { display: flex; gap: 6px; }
     .panel-input {
@@ -1008,13 +1070,9 @@
       overflow: hidden;
       margin-top: 5px;
     }
-    .mini-progress-fill {
-      height: 100%;
-      background: var(--accent);
-      transition: width 0.25s var(--ease-out-expo);
-    }
+    .mini-progress-fill { height: 100%; background: var(--accent); transition: width 0.25s var(--ease-out-expo); }
 
-    /* 7. 底部極簡狀態列（26px，顯示懸停連結、提示氣泡與快速資訊） */
+    /* 7. 底部極簡狀態列（26px） */
     .status-bar {
       position: fixed;
       left: 0;
@@ -1041,12 +1099,7 @@
       gap: 8px;
       overflow: hidden;
     }
-    .hover-url-text {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      opacity: 0.9;
-    }
+    .hover-url-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.9; }
     .shell-toast {
       display: none;
       align-items: center;
@@ -1061,12 +1114,7 @@
     }
     .shell-toast.show { display: inline-flex; }
     .shell-toast.error { background: rgba(242, 139, 130, 0.18); color: var(--danger); }
-    .status-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
+    .status-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .status-chip {
       height: 18px;
       padding: 0 7px;
@@ -1089,44 +1137,58 @@
 <body>
   <!-- 分頁列 -->
   <header class="tab-bar" id="tabBar">
-    <button class="tab-search-btn" id="tabSearchBtn" title="搜尋分頁">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+    <button class="tab-search-btn" id="tabSearchBtn" title="快搜分頁與瀏覽器指令 (Ctrl+K)">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     </button>
     <div class="tabs-strip" id="tabsStrip"></div>
-    <button class="new-tab-btn" id="newTabBtn" title="新增分頁 (Ctrl+T)">
+    <button class="new-tab-btn" id="newTabBtn" title="新增分頁 (Ctrl+T，右鍵可開無痕分頁)">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>
     </button>
     <div class="tab-drag-spacer"></div>
   </header>
 
   <!-- 導覽列 -->
-  <nav class="nav-bar">
-    <button class="icon-btn" id="backBtn" title="上一頁 (Alt+←)">
+  <nav class="nav-bar" id="navBar">
+    <button class="icon-btn" id="backBtn" title="上一頁 (Alt+←，右鍵／長按顯示紀錄，中鍵開新分頁)">
       <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>
     </button>
-    <button class="icon-btn" id="forwardBtn" title="下一頁 (Alt+→)">
+    <button class="icon-btn" id="forwardBtn" title="下一頁 (Alt+→，右鍵／長按顯示紀錄，中鍵開新分頁)">
       <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="m12 4-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
     </button>
-    <button class="icon-btn" id="reloadBtn" title="重新整理 (Ctrl+R)"></button>
-    <button class="icon-btn" id="homeBtn" title="首頁">
+    <button class="icon-btn" id="reloadBtn" title="重新整理 (Ctrl+R，Shift+點擊忽略快取，中鍵複製分頁)"></button>
+    <button class="icon-btn" id="homeBtn" title="首頁（中鍵於新分頁開啟）">
       <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="m12 5.69 5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3 2 12h3v8h6v-6h2v6h6v-8h3z"/></svg>
     </button>
 
     <div class="omnibox" id="omnibox">
-      <button class="site-info-btn" id="siteInfoBtn" title="檢視網站資訊與權限">
+      <button class="site-info-btn" id="siteInfoBtn" title="檢視網站資訊、翻譯與權限">
         <span id="siteInfoIcon"></span>
         <span class="site-info-label" id="siteInfoLabel"></span>
       </button>
-      <input type="text" class="url-input" id="urlInput" placeholder="搜尋網頁或輸入網址 (例如 chrome://settings)" spellcheck="false" autocomplete="off" />
+      <input type="text" class="url-input" id="urlInput" placeholder="搜尋網頁、輸入網址或算式 (Ctrl+L · Ctrl+K 快搜)" spellcheck="false" autocomplete="off" />
       <div class="omnibox-right">
-        <button class="omni-action-btn zoom-pill" id="zoomBtn" title="點擊重設縮放為 100% (Ctrl+0)"></button>
+        <button class="omni-action-btn omni-clear-btn" id="omniClearBtn" title="清除輸入">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+        <button class="omni-action-btn omni-copy-btn" id="omniCopyBtn" title="一鍵複製目前網址 (Ctrl+Shift+C)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="omni-action-btn zoom-pill" id="zoomBtn" title="點擊開啟縮放控制，中鍵重設 100%，滾輪可微調"></button>
         <button class="omni-action-btn" id="adblockBtn" title="廣告與追蹤器攔截">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 17.92c-3.45-1.08-6-4.78-6-8.83V6.3l6-2.25 6 2.25v4.79c0 4.05-2.55 7.75-6 8.83z"/></svg>
           <span class="tiny-badge" id="adblockBadge"></span>
         </button>
-        <button class="omni-action-btn" id="bookmarkBtn" title="將此分頁加入書籤 (Ctrl+D)"></button>
+        <button class="omni-action-btn" id="bookmarkBtn" title="加入或編輯書籤 (Ctrl+D)"></button>
       </div>
     </div>
+
+    <button class="icon-btn" id="splitBtn" title="雙分頁並排分割檢視 (Alt+Shift+S)">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+    </button>
+
+    <button class="icon-btn tb-hidden" id="pipBtn" title="切換影片子母畫面 PiP (Alt+P)">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/></svg>
+    </button>
 
     <button class="icon-btn" id="screenshotBtn" title="畫面截圖與 PDF 匯出">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -1145,7 +1207,7 @@
       <span class="btn-badge" id="extBadge">0</span>
     </button>
 
-    <button class="icon-btn" id="downloadsBtn" title="下載項目 (Ctrl+J)">
+    <button class="icon-btn" id="downloadsBtn" title="快速下載清單（Ctrl+J 開啟管理頁）">
       <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
       <span class="btn-badge downloading" id="dlBadge">0</span>
     </button>
@@ -1172,22 +1234,7 @@
     </button>
   </div>
 
-  <!-- 頁面內搜尋列 (Ctrl+F) -->
-  <div class="find-bar" id="findBar">
-    <input type="text" class="find-input" id="findInput" placeholder="在網頁中尋找..." />
-    <span class="find-count" id="findCount">0/0</span>
-    <button class="icon-btn" style="width:28px;height:28px;" id="findPrevBtn" title="上一個 (Shift+Enter)">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>
-    </button>
-    <button class="icon-btn" style="width:28px;height:28px;" id="findNextBtn" title="下一個 (Enter)">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
-    </button>
-    <button class="icon-btn" style="width:28px;height:28px;" id="findCloseBtn" title="關閉 (Esc)">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-    </button>
-  </div>
-
-  <!-- 瀏覽器內建網站權限提示條（取代系統彈窗，記住選擇） -->
+  <!-- 瀏覽器內建網站權限提示條 -->
   <div class="permission-bar" id="permissionBar">
     <div class="perm-left">
       <span class="perm-icon">
@@ -1240,8 +1287,17 @@
     </div>
   </div>
 
-  <!-- 統一多工具右側面板（360px） -->
+  <!-- 雙分頁並排焦點指示條與可拖曳中央分隔線 -->
+  <div class="split-header-track" id="splitHeaderTrack">
+    <div class="split-header-left" id="splitHeaderLeft"></div>
+    <div style="width:6px;flex-shrink:0;"></div>
+    <div class="split-header-right" id="splitHeaderRight"></div>
+  </div>
+  <div class="split-resizer" id="splitResizer" title="左右拖曳調整並排比例（雙擊重設 50/50）"></div>
+
+  <!-- 統一多工具右側面板（左邊界可拖曳調整寬度） -->
   <aside class="side-panel-host" id="sidePanelHost">
+    <div class="side-panel-resizer" id="sidePanelResizer" title="拖曳調整側邊欄寬度"></div>
     <div class="side-panel-card">
       <div class="side-tabs-bar">
         <button class="side-tab-btn" data-panel="reading" title="閱讀清單">
@@ -1287,7 +1343,7 @@
             <span class="panel-title">隨身筆記本</span>
             <button class="action-btn compact" id="insertUrlNoteBtn">插入目前網址</button>
           </div>
-          <textarea class="notes-area" id="notesTextarea" placeholder="在此記錄靈感、待辦或摘錄，將自動隨身儲存至 UserData/notes.json..."></textarea>
+          <textarea class="notes-area" id="notesTextarea" placeholder="在此記錄靈感、待辦或摘錄，將自動隨身儲存至 UserData/notes.json（於網頁反白文字右鍵亦可直接摘錄）..."></textarea>
           <div class="section-label"><span id="notesSavedHint">自動儲存已啟用</span></div>
         </div>
 
@@ -1403,6 +1459,8 @@
       <span class="hover-url-text" id="hoverUrlText">Portolan 就緒</span>
     </div>
     <div class="status-right">
+      <button class="status-chip" id="statusPaletteBtn" title="快搜分頁與指令面板 (Ctrl+K)">快搜 Ctrl+K</button>
+      <button class="status-chip" id="statusPipBtn" title="切換影片子母畫面 (Alt+P)">PiP</button>
       <button class="status-chip" id="statusMobileBtn" title="切換行動版檢視">行動版</button>
       <button class="status-chip" id="statusIncognitoBtn" title="新增無痕分頁 (Ctrl+Shift+N)">無痕</button>
       <span id="statusTabSummary">1 個分頁</span>
@@ -1412,132 +1470,36 @@
   <script>
     const SHELL_PRESETS = {
       'chrome-blue': {
-        dark: {
-          frame: '#1f2020', frameBlur: '#18191a', toolbar: '#3c3c3c',
-          omnibox: '#282828', omniboxHover: '#303030', omniboxFocus: '#1f2020',
-          tabHover: '#2f3032', tabSearch: '#2d2e30', divider: '#494a4d',
-          panelSurface: '#28292c', panelCard: '#323336', border: '#4c4d4f',
-          accent: '#a8c7fa'
-        },
-        light: {
-          frame: '#d3e3fd', frameBlur: '#e7edf6', toolbar: '#ffffff',
-          omnibox: '#edf2fa', omniboxHover: '#e1e8f5', omniboxFocus: '#ffffff',
-          tabHover: '#bfd5f8', tabSearch: '#c2d7fa', divider: '#a8c7fa',
-          panelSurface: '#f8f9fa', panelCard: '#ffffff', border: '#dadce0',
-          accent: '#0b57d0'
-        }
+        dark: { frame: '#1f2020', frameBlur: '#18191a', toolbar: '#3c3c3c', omnibox: '#282828', omniboxHover: '#303030', omniboxFocus: '#1f2020', tabHover: '#2f3032', tabSearch: '#2d2e30', divider: '#494a4d', panelSurface: '#28292c', panelCard: '#323336', border: '#4c4d4f', accent: '#a8c7fa' },
+        light: { frame: '#d3e3fd', frameBlur: '#e7edf6', toolbar: '#ffffff', omnibox: '#edf2fa', omniboxHover: '#e1e8f5', omniboxFocus: '#ffffff', tabHover: '#bfd5f8', tabSearch: '#c2d7fa', divider: '#a8c7fa', panelSurface: '#f8f9fa', panelCard: '#ffffff', border: '#dadce0', accent: '#0b57d0' }
       },
       slate: {
-        dark: {
-          frame: '#16181d', frameBlur: '#111317', toolbar: '#2b2f38',
-          omnibox: '#1f2229', omniboxHover: '#262a33', omniboxFocus: '#16181d',
-          tabHover: '#242830', tabSearch: '#23262e', divider: '#3f4552',
-          panelSurface: '#21242b', panelCard: '#2b2f38', border: '#3f4552',
-          accent: '#cbd5e1'
-        },
-        light: {
-          frame: '#dce3ec', frameBlur: '#eaedf2', toolbar: '#ffffff',
-          omnibox: '#f1f5f9', omniboxHover: '#e2e8f0', omniboxFocus: '#ffffff',
-          tabHover: '#cbd5e1', tabSearch: '#cfd8e3', divider: '#94a3b8',
-          panelSurface: '#f8fafc', panelCard: '#ffffff', border: '#cbd5e1',
-          accent: '#334155'
-        }
+        dark: { frame: '#16181d', frameBlur: '#111317', toolbar: '#2b2f38', omnibox: '#1f2229', omniboxHover: '#262a33', omniboxFocus: '#16181d', tabHover: '#242830', tabSearch: '#23262e', divider: '#3f4552', panelSurface: '#21242b', panelCard: '#2b2f38', border: '#3f4552', accent: '#cbd5e1' },
+        light: { frame: '#dce3ec', frameBlur: '#eaedf2', toolbar: '#ffffff', omnibox: '#f1f5f9', omniboxHover: '#e2e8f0', omniboxFocus: '#ffffff', tabHover: '#cbd5e1', tabSearch: '#cfd8e3', divider: '#94a3b8', panelSurface: '#f8fafc', panelCard: '#ffffff', border: '#cbd5e1', accent: '#334155' }
       },
       ocean: {
-        dark: {
-          frame: '#0f1f26', frameBlur: '#0b171d', toolbar: '#1e3640',
-          omnibox: '#152830', omniboxHover: '#1a313b', omniboxFocus: '#0f1f26',
-          tabHover: '#182e37', tabSearch: '#193039', divider: '#2e4e5c',
-          panelSurface: '#15272f', panelCard: '#1e353f', border: '#2e4e5c',
-          accent: '#67e8f9'
-        },
-        light: {
-          frame: '#cdeef5', frameBlur: '#e3f4f8', toolbar: '#ffffff',
-          omnibox: '#ecfeff', omniboxHover: '#dcf7fb', omniboxFocus: '#ffffff',
-          tabHover: '#b3e3ee', tabSearch: '#bae6f0', divider: '#67c8de',
-          panelSurface: '#f4fbfd', panelCard: '#ffffff', border: '#bae0e9',
-          accent: '#0e7490'
-        }
+        dark: { frame: '#0f1f26', frameBlur: '#0b171d', toolbar: '#1e3640', omnibox: '#152830', omniboxHover: '#1a313b', omniboxFocus: '#0f1f26', tabHover: '#182e37', tabSearch: '#193039', divider: '#2e4e5c', panelSurface: '#15272f', panelCard: '#1e353f', border: '#2e4e5c', accent: '#67e8f9' },
+        light: { frame: '#cdeef5', frameBlur: '#e3f4f8', toolbar: '#ffffff', omnibox: '#ecfeff', omniboxHover: '#dcf7fb', omniboxFocus: '#ffffff', tabHover: '#b3e3ee', tabSearch: '#bae6f0', divider: '#67c8de', panelSurface: '#f4fbfd', panelCard: '#ffffff', border: '#bae0e9', accent: '#0e7490' }
       },
       forest: {
-        dark: {
-          frame: '#142119', frameBlur: '#0f1913', toolbar: '#24382c',
-          omnibox: '#1a2a20', omniboxHover: '#203327', omniboxFocus: '#142119',
-          tabHover: '#1d2f24', tabSearch: '#1e3125', divider: '#365241',
-          panelSurface: '#1a2920', panelCard: '#23362b', border: '#365241',
-          accent: '#86efac'
-        },
-        light: {
-          frame: '#d1f2de', frameBlur: '#e5f6ec', toolbar: '#ffffff',
-          omnibox: '#ecfdf3', omniboxHover: '#dcfce7', omniboxFocus: '#ffffff',
-          tabHover: '#b8e8cb', tabSearch: '#bfead0', divider: '#6ee7a8',
-          panelSurface: '#f5fcf7', panelCard: '#ffffff', border: '#bce3cb',
-          accent: '#15803d'
-        }
+        dark: { frame: '#142119', frameBlur: '#0f1913', toolbar: '#24382c', omnibox: '#1a2a20', omniboxHover: '#203327', omniboxFocus: '#142119', tabHover: '#1d2f24', tabSearch: '#1e3125', divider: '#365241', panelSurface: '#1a2920', panelCard: '#23362b', border: '#365241', accent: '#86efac' },
+        light: { frame: '#d1f2de', frameBlur: '#e5f6ec', toolbar: '#ffffff', omnibox: '#ecfdf3', omniboxHover: '#dcfce7', omniboxFocus: '#ffffff', tabHover: '#b8e8cb', tabSearch: '#bfead0', divider: '#6ee7a8', panelSurface: '#f5fcf7', panelCard: '#ffffff', border: '#bce3cb', accent: '#15803d' }
       },
       rose: {
-        dark: {
-          frame: '#26161c', frameBlur: '#1d1115', toolbar: '#3d252e',
-          omnibox: '#2e1b22', omniboxHover: '#37212a', omniboxFocus: '#26161c',
-          tabHover: '#331f27', tabSearch: '#342028', divider: '#593744',
-          panelSurface: '#2c1a21', panelCard: '#3b242d', border: '#593744',
-          accent: '#fda4af'
-        },
-        light: {
-          frame: '#fddde3', frameBlur: '#f8eaed', toolbar: '#ffffff',
-          omnibox: '#fff1f2', omniboxHover: '#ffe4e6', omniboxFocus: '#ffffff',
-          tabHover: '#fbc5d0', tabSearch: '#fccad4', divider: '#f497aa',
-          panelSurface: '#fff7f8', panelCard: '#ffffff', border: '#f3c6d0',
-          accent: '#be123c'
-        }
+        dark: { frame: '#26161c', frameBlur: '#1d1115', toolbar: '#3d252e', omnibox: '#2e1b22', omniboxHover: '#37212a', omniboxFocus: '#26161c', tabHover: '#331f27', tabSearch: '#342028', divider: '#593744', panelSurface: '#2c1a21', panelCard: '#3b242d', border: '#593744', accent: '#fda4af' },
+        light: { frame: '#fddde3', frameBlur: '#f8eaed', toolbar: '#ffffff', omnibox: '#fff1f2', omniboxHover: '#ffe4e6', omniboxFocus: '#ffffff', tabHover: '#fbc5d0', tabSearch: '#fccad4', divider: '#f497aa', panelSurface: '#fff7f8', panelCard: '#ffffff', border: '#f3c6d0', accent: '#be123c' }
       },
       amber: {
-        dark: {
-          frame: '#231c13', frameBlur: '#1b150e', toolbar: '#3a2f20',
-          omnibox: '#2b2217', omniboxHover: '#34291c', omniboxFocus: '#231c13',
-          tabHover: '#30261a', tabSearch: '#31271a', divider: '#574630',
-          panelSurface: '#2a2117', panelCard: '#382d1f', border: '#574630',
-          accent: '#fcd34d'
-        },
-        light: {
-          frame: '#fde9bf', frameBlur: '#f7efe0', toolbar: '#ffffff',
-          omnibox: '#fffbeb', omniboxHover: '#fef3c7', omniboxFocus: '#ffffff',
-          tabHover: '#fad996', tabSearch: '#fbdea2', divider: '#eab962',
-          panelSurface: '#fffdf5', panelCard: '#ffffff', border: '#ebd7aa',
-          accent: '#b45309'
-        }
+        dark: { frame: '#231c13', frameBlur: '#1b150e', toolbar: '#3a2f20', omnibox: '#2b2217', omniboxHover: '#34291c', omniboxFocus: '#231c13', tabHover: '#30261a', tabSearch: '#31271a', divider: '#574630', panelSurface: '#2a2117', panelCard: '#382d1f', border: '#574630', accent: '#fcd34d' },
+        light: { frame: '#fde9bf', frameBlur: '#f7efe0', toolbar: '#ffffff', omnibox: '#fffbeb', omniboxHover: '#fef3c7', omniboxFocus: '#ffffff', tabHover: '#fad996', tabSearch: '#fbdea2', divider: '#eab962', panelSurface: '#fffdf5', panelCard: '#ffffff', border: '#ebd7aa', accent: '#b45309' }
       },
       dusk: {
-        dark: {
-          frame: '#1b1728', frameBlur: '#14111e', toolbar: '#2f2944',
-          omnibox: '#231e33', omniboxHover: '#29243d', omniboxFocus: '#1b1728',
-          tabHover: '#262138', tabSearch: '#27223a', divider: '#473e66',
-          panelSurface: '#221d32', panelCard: '#2e2842', border: '#473e66',
-          accent: '#c4b5fd'
-        },
-        light: {
-          frame: '#e3dcfe', frameBlur: '#eeebfa', toolbar: '#ffffff',
-          omnibox: '#f5f3ff', omniboxHover: '#ede9fe', omniboxFocus: '#ffffff',
-          tabHover: '#cfc4fc', tabSearch: '#d4cafc', divider: '#a78bfa',
-          panelSurface: '#faf9ff', panelCard: '#ffffff', border: '#d6cef6',
-          accent: '#6d28d9'
-        }
+        dark: { frame: '#1b1728', frameBlur: '#14111e', toolbar: '#2f2944', omnibox: '#231e33', omniboxHover: '#29243d', omniboxFocus: '#1b1728', tabHover: '#262138', tabSearch: '#27223a', divider: '#473e66', panelSurface: '#221d32', panelCard: '#2e2842', border: '#473e66', accent: '#c4b5fd' },
+        light: { frame: '#e3dcfe', frameBlur: '#eeebfa', toolbar: '#ffffff', omnibox: '#f5f3ff', omniboxHover: '#ede9fe', omniboxFocus: '#ffffff', tabHover: '#cfc4fc', tabSearch: '#d4cafc', divider: '#a78bfa', panelSurface: '#faf9ff', panelCard: '#ffffff', border: '#d6cef6', accent: '#6d28d9' }
       },
       nord: {
-        dark: {
-          frame: '#222731', frameBlur: '#1b1f27', toolbar: '#353c4a',
-          omnibox: '#292f3b', omniboxHover: '#303745', omniboxFocus: '#222731',
-          tabHover: '#2d3340', tabSearch: '#2e3442', divider: '#4c566a',
-          panelSurface: '#292e39', panelCard: '#333a47', border: '#4c566a',
-          accent: '#88c0d0'
-        },
-        light: {
-          frame: '#d5dde9', frameBlur: '#e6ebf2', toolbar: '#f7f9fc',
-          omnibox: '#e5e9f0', omniboxHover: '#dce2ec', omniboxFocus: '#ffffff',
-          tabHover: '#c4cfdf', tabSearch: '#c8d3e2', divider: '#9aa8be',
-          panelSurface: '#eef1f6', panelCard: '#ffffff', border: '#cbd3df',
-          accent: '#4c6d99'
-        }
+        dark: { frame: '#222731', frameBlur: '#1b1f27', toolbar: '#353c4a', omnibox: '#292f3b', omniboxHover: '#303745', omniboxFocus: '#222731', tabHover: '#2d3340', tabSearch: '#2e3442', divider: '#4c566a', panelSurface: '#292e39', panelCard: '#333a47', border: '#4c566a', accent: '#88c0d0' },
+        light: { frame: '#d5dde9', frameBlur: '#e6ebf2', toolbar: '#f7f9fc', omnibox: '#e5e9f0', omniboxHover: '#dce2ec', omniboxFocus: '#ffffff', tabHover: '#c4cfdf', tabSearch: '#c8d3e2', divider: '#9aa8be', panelSurface: '#eef1f6', panelCard: '#ffffff', border: '#cbd3df', accent: '#4c6d99' }
       }
     };
 
@@ -1556,9 +1518,7 @@
     let lastShellState = null;
 
     function applyShellTheme(state) {
-      const mode = state && (state.theme === 'light' || state.theme === 'dark' || state.theme === 'system')
-        ? state.theme
-        : 'dark';
+      const mode = state && (state.theme === 'light' || state.theme === 'dark' || state.theme === 'system') ? state.theme : 'dark';
       const preset = state && SHELL_PRESETS[state.themePreset] ? state.themePreset : 'chrome-blue';
       const accentColor = state && typeof state.accentColor === 'string' ? state.accentColor : '';
       const isLight = mode === 'system' ? systemLightMedia.matches : mode === 'light';
@@ -1599,7 +1559,10 @@
       globe: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><line x1="3" y1="12" x2="21" y2="12"/></svg>',
       volumeOn: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>',
       volumeOff: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>',
-      folder: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'
+      folder: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+      splitTiny: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
+      check: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+      copy: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
     };
 
     document.body.classList.add(`platform-${window.browserAPI.platform || 'win32'}`);
@@ -1616,10 +1579,14 @@
     const siteInfoIcon = document.getElementById('siteInfoIcon');
     const siteInfoLabel = document.getElementById('siteInfoLabel');
     const urlInput = document.getElementById('urlInput');
+    const omniClearBtn = document.getElementById('omniClearBtn');
+    const omniCopyBtn = document.getElementById('omniCopyBtn');
     const zoomBtn = document.getElementById('zoomBtn');
     const adblockBtn = document.getElementById('adblockBtn');
     const adblockBadge = document.getElementById('adblockBadge');
     const bookmarkBtn = document.getElementById('bookmarkBtn');
+    const splitBtn = document.getElementById('splitBtn');
+    const pipBtn = document.getElementById('pipBtn');
     const screenshotBtn = document.getElementById('screenshotBtn');
     const darkWebBtn = document.getElementById('darkWebBtn');
     const sidePanelBtn = document.getElementById('sidePanelBtn');
@@ -1632,9 +1599,6 @@
     const bookmarksList = document.getElementById('bookmarksList');
     const bmOverflowBtn = document.getElementById('bmOverflowBtn');
 
-    const findInput = document.getElementById('findInput');
-    const findCount = document.getElementById('findCount');
-
     const permText = document.getElementById('permText');
     const permRememberCheck = document.getElementById('permRememberCheck');
     const cwsBarText = document.getElementById('cwsBarText');
@@ -1645,10 +1609,16 @@
     const adblockEngineHint = document.getElementById('adblockEngineHint');
     const cosmeticToggle = document.getElementById('cosmeticToggle');
     const tabBarEl = document.getElementById('tabBar');
-    const navBarEl = document.querySelector('.nav-bar');
+    const navBarEl = document.getElementById('navBar');
     const bookmarksBarEl = document.getElementById('bookmarksBar');
 
+    const splitHeaderTrack = document.getElementById('splitHeaderTrack');
+    const splitHeaderLeft = document.getElementById('splitHeaderLeft');
+    const splitHeaderRight = document.getElementById('splitHeaderRight');
+    const splitResizer = document.getElementById('splitResizer');
+
     const sidePanelHost = document.getElementById('sidePanelHost');
+    const sidePanelResizer = document.getElementById('sidePanelResizer');
     const extList = document.getElementById('extList');
     const extStatus = document.getElementById('extStatus');
     const extDirHint = document.getElementById('extDirHint');
@@ -1679,12 +1649,16 @@
 
     const hoverUrlText = document.getElementById('hoverUrlText');
     const shellToast = document.getElementById('shellToast');
+    const statusPaletteBtn = document.getElementById('statusPaletteBtn');
+    const statusPipBtn = document.getElementById('statusPipBtn');
     const statusMobileBtn = document.getElementById('statusMobileBtn');
     const statusIncognitoBtn = document.getElementById('statusIncognitoBtn');
     const statusTabSummary = document.getElementById('statusTabSummary');
 
+    // 原地 DOM 鍵控快取（徹底根除頁面載入時重建分頁列造成點擊／拖曳遺失！）
+    const tabNodeMap = new Map();
+    const groupPillMap = new Map();
     let knownTabIds = new Set();
-    let lastTabsKey = '';
     let lastActiveTabId = null;
     let lastBookmarksKey = '';
     let lastExtKey = '';
@@ -1692,7 +1666,7 @@
     let lastReadingKey = '';
     let lastDownloadsKey = '';
     let lastHistoryKey = '';
-    let lastFindOpen = false;
+    let lastNotesUpdatedAt = 0;
     let lastActiveUrl = '';
     let lastActiveHost = '';
     let currentCwsPrompt = null;
@@ -1703,6 +1677,8 @@
     let overflowBookmarkIds = [];
     const expandedSideFolders = new Set();
     let justFocusedOmnibox = false;
+    let omniboxBlurTimer = null;
+    let isOmniboxOpen = false;
     let notesInitialized = false;
     let notesTimer = null;
 
@@ -1714,14 +1690,16 @@
       return span;
     }
 
-    function createFaviconNode(faviconUrl, isLoading) {
-      const wrap = document.createElement('span');
-      wrap.className = 'tab-favicon';
+    function updateFaviconWrap(wrap, faviconUrl, isLoading) {
+      const nextKey = isLoading ? '__LOADING__' : (faviconUrl || '__GLOBE__');
+      if (wrap.dataset.favKey === nextKey) return;
+      wrap.dataset.favKey = nextKey;
+      wrap.innerHTML = '';
       if (isLoading) {
         const sp = document.createElement('span');
         sp.className = 'tab-spinner';
         wrap.appendChild(sp);
-        return wrap;
+        return;
       }
       if (faviconUrl) {
         const img = document.createElement('img');
@@ -1729,19 +1707,31 @@
         img.src = faviconUrl;
         img.alt = '';
         img.addEventListener('error', () => {
+          wrap.dataset.favKey = '__GLOBE__';
           wrap.innerHTML = '';
           wrap.appendChild(createGlobeNode());
         });
         wrap.appendChild(img);
-        return wrap;
+        return;
       }
       wrap.appendChild(createGlobeNode());
+    }
+
+    function createFaviconNode(faviconUrl, isLoading) {
+      const wrap = document.createElement('span');
+      wrap.className = 'tab-favicon';
+      updateFaviconWrap(wrap, faviconUrl, isLoading);
       return wrap;
     }
 
     function anchorPos(el, alignRight = false) {
       const rect = el.getBoundingClientRect();
-      return { x: alignRight ? rect.right - 220 : rect.left, y: rect.bottom + 4 };
+      return { x: alignRight ? rect.right : rect.left, y: rect.bottom + 4 };
+    }
+
+    function getOmniboxRect() {
+      const r = omnibox.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
     }
 
     function showStatus(el, msg, isError = false) {
@@ -1762,16 +1752,106 @@
       shellToast._timer = setTimeout(() => shellToast.classList.remove('show'), 3600);
     }
 
-    // 分頁列滑鼠滾輪橫向捲動
+    // 點擊外殼空白處或一般按鈕時自動關閉暫態彈出層
+    document.addEventListener('mousedown', (e) => {
+      if (e.target.closest('#omnibox, #downloadsBtn, #zoomBtn, #bookmarkBtn, #tabSearchBtn')) return;
+      window.browserAPI.dismissOverlay();
+    });
+
+    // 支援滑鼠原生第 4 / 5 鍵於外殼上直接上一頁／下一頁
+    window.addEventListener('auxclick', (e) => {
+      if (e.button === 3) { e.preventDefault(); window.browserAPI.back(false); }
+      else if (e.button === 4) { e.preventDefault(); window.browserAPI.forward(false); }
+    });
+
+    // 分頁列滑鼠滾輪橫向捲動 + 離開分頁列時解除快速連續關閉寬度鎖定
     tabsStrip.addEventListener('wheel', (e) => {
       if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         tabsStrip.scrollLeft += e.deltaY;
         e.preventDefault();
       }
     }, { passive: false });
+    tabsStrip.addEventListener('mouseleave', () => {
+      tabsStrip.classList.remove('closing-lock');
+      tabsStrip.style.removeProperty('--locked-tab-width');
+    });
 
     // ==========================================
-    // 拖曳文字或網址至分頁列／導覽列／書籤列自動開啟或搜尋
+    // 雙分頁並排分隔線拖曳 & 側邊欄寬度拖曳
+    // ==========================================
+    function layoutSplitVisuals() {
+      const sv = lastShellState && lastShellState.splitView;
+      const active = Boolean(sv && sv.active);
+      document.body.classList.toggle('split-active', active);
+      if (!active) return;
+
+      const panelW = lastShellState.activePanel ? (lastShellState.sidePanelWidth || 360) : 0;
+      document.documentElement.style.setProperty('--active-panel-offset', `${panelW}px`);
+      const availW = Math.max(0, window.innerWidth - panelW);
+      const usableW = Math.max(0, availW - 6);
+      const ratio = Math.min(0.78, Math.max(0.22, Number(sv.ratio) || 0.5));
+      const leftW = Math.round(usableW * ratio);
+      const rightW = Math.max(0, usableW - leftW);
+
+      splitResizer.style.left = `${leftW}px`;
+      splitHeaderLeft.style.width = `${leftW}px`;
+      splitHeaderRight.style.width = `${rightW}px`;
+      splitHeaderLeft.classList.toggle('focused', sv.focusedSide === 'left');
+      splitHeaderRight.classList.toggle('focused', sv.focusedSide === 'right');
+    }
+
+    splitResizer.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !lastShellState || !lastShellState.splitView) return;
+      e.preventDefault();
+      splitResizer.classList.add('dragging');
+      const panelW = lastShellState.activePanel ? (lastShellState.sidePanelWidth || 360) : 0;
+      const usableW = Math.max(1, window.innerWidth - panelW - 6);
+
+      const onMove = (ev) => {
+        const nextRatio = Math.min(0.78, Math.max(0.22, ev.clientX / usableW));
+        window.browserAPI.setSplitRatio(nextRatio);
+      };
+      const onUp = () => {
+        splitResizer.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+    splitResizer.addEventListener('dblclick', () => {
+      window.browserAPI.setSplitRatio(0.5);
+    });
+
+    sidePanelResizer.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      sidePanelResizer.classList.add('dragging');
+      let latestWidth = lastShellState ? (lastShellState.sidePanelWidth || 360) : 360;
+
+      const onMove = (ev) => {
+        latestWidth = Math.min(640, Math.max(280, Math.round(window.innerWidth - ev.clientX)));
+        document.documentElement.style.setProperty('--side-panel-width', `${latestWidth}px`);
+        window.browserAPI.setSidePanelWidth(latestWidth, false);
+        layoutSplitVisuals();
+      };
+      const onUp = () => {
+        sidePanelResizer.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        window.browserAPI.setSidePanelWidth(latestWidth, true);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
+    window.addEventListener('resize', () => {
+      updateBookmarksOverflow();
+      layoutSplitVisuals();
+    });
+
+    // ==========================================
+    // 拖曳文字或網址至分頁列／導覽列／書籤列
     // ==========================================
     function extractDroppedQuery(e) {
       if (draggingTabId !== null || !e.dataTransfer) return '';
@@ -1810,7 +1890,6 @@
       });
     }
 
-    // 拖曳文字／網址到分頁列 -> 自動開新分頁開啟或搜尋；拖曳分頁到分頁列空白處 -> 移至末尾
     tabBarEl.addEventListener('dragover', (e) => {
       if (draggingTabId !== null) {
         e.preventDefault();
@@ -1824,15 +1903,12 @@
         draggingTabId = null;
       }
     });
-    bindExternalDropZone(tabBarEl, (text) => {
-      window.browserAPI.newTab(text);
-    });
-    // 拖曳文字／網址到導覽列或網址列 -> 於目前分頁開啟或 Google 搜尋
+    bindExternalDropZone(tabBarEl, (text) => window.browserAPI.newTab(text));
     bindExternalDropZone(navBarEl, (text) => {
-      window.browserAPI.go(text);
+      window.browserAPI.go(text, false);
       urlInput.blur();
     });
-    // 拖曳書籤到書籤列空白處 -> 移至書籤列末尾；拖曳外部網址 -> 加入書籤
+
     bookmarksBarEl.addEventListener('dragover', (e) => {
       if (draggingBookmarkId !== null && !e.target.closest('.bookmark-item')) {
         e.preventDefault();
@@ -1858,7 +1934,6 @@
       }
     });
 
-    // 書籤列超出範圍的「»」展開按鈕與自適應寬度偵測
     bmOverflowBtn.addEventListener('click', () => {
       if (overflowBookmarkIds.length > 0) {
         window.browserAPI.openBookmarkOverflowMenu(overflowBookmarkIds, anchorPos(bmOverflowBtn, true));
@@ -1872,13 +1947,11 @@
       overflowBookmarkIds = [];
       if (items.length === 0) return;
 
-      // 第一次量測：確認全部書籤是否超出書籤列可視寬度
       let availWidth = bookmarksList.clientWidth;
       if (availWidth <= 0) return;
       const anyOverflow = items.some((el) => el.offsetLeft + el.offsetWidth > availWidth + 1);
       if (!anyOverflow) return;
 
-      // 顯示「»」按鈕後重新取得剩餘可用寬度，將超出者收納進選單
       bmOverflowBtn.classList.add('show');
       availWidth = bookmarksList.clientWidth;
       items.forEach((el) => {
@@ -1897,16 +1970,21 @@
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(() => updateBookmarksOverflow()).observe(bookmarksBarEl);
     }
-    window.addEventListener('resize', updateBookmarksOverflow);
 
-    // 書籤列空白處右鍵選單
     bookmarksBarEl.addEventListener('contextmenu', (e) => {
       if (e.target.closest('.bookmark-item')) return;
       e.preventDefault();
       window.browserAPI.openBookmarksBarEmptyMenu({ x: e.clientX, y: e.clientY });
     });
 
-    // Chrome 商店安裝按鈕事件
+    // 工具列右鍵：自訂工具列按鈕
+    navBarEl.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('#urlInput, #backBtn, #forwardBtn')) return;
+      e.preventDefault();
+      window.browserAPI.openToolbarContextMenu({ x: e.clientX, y: e.clientY });
+    });
+
+    // Chrome 商店安裝按鈕
     async function runCwsInstall(inputOrId) {
       if (!inputOrId || isInstallingCws) return;
       isInstallingCws = true;
@@ -1925,36 +2003,91 @@
 
     cwsInstallBtn.addEventListener('click', () => {
       if (!currentCwsPrompt) return;
-      if (currentCwsPrompt.installed) {
-        window.browserAPI.togglePanel('extensions');
-      } else {
-        runCwsInstall(currentCwsPrompt.id);
-      }
+      if (currentCwsPrompt.installed) window.browserAPI.togglePanel('extensions');
+      else runCwsInstall(currentCwsPrompt.id);
     });
     document.getElementById('cwsDismissBtn').addEventListener('click', () => {
       if (currentCwsPrompt) window.browserAPI.dismissWebStoreBar(currentCwsPrompt.id);
     });
-    document.getElementById('openCwsBtn').addEventListener('click', () => {
-      window.browserAPI.openChromeWebStore();
-    });
-    document.getElementById('cwsPanelInstallBtn').addEventListener('click', () => {
-      runCwsInstall(cwsUrlInput.value.trim());
-    });
+    document.getElementById('openCwsBtn').addEventListener('click', () => window.browserAPI.openChromeWebStore());
+    document.getElementById('cwsPanelInstallBtn').addEventListener('click', () => runCwsInstall(cwsUrlInput.value.trim()));
     cwsUrlInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') runCwsInstall(cwsUrlInput.value.trim());
     });
 
-    // 工具列事件
-    tabSearchBtn.addEventListener('click', () => window.browserAPI.openTabSearchMenu(anchorPos(tabSearchBtn)));
-    newTabBtn.addEventListener('click', () => window.browserAPI.newTab());
-    backBtn.addEventListener('click', () => window.browserAPI.back());
-    forwardBtn.addEventListener('click', () => window.browserAPI.forward());
-    reloadBtn.addEventListener('click', () => window.browserAPI.reload());
-    homeBtn.addEventListener('click', () => window.browserAPI.home());
+    // 上一頁／下一頁長按 (420ms) 與右鍵皆開啟導覽歷史清單；中鍵／Ctrl+點擊開新分頁
+    function bindNavHistoryButton(btn, actionFn) {
+      let holdTimer = null;
+      let holdTriggered = false;
+      btn.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || btn.disabled) return;
+        holdTriggered = false;
+        holdTimer = setTimeout(() => {
+          holdTriggered = true;
+          window.browserAPI.openNavHistoryMenu(anchorPos(btn));
+        }, 420);
+      });
+      const clearHold = () => {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      };
+      btn.addEventListener('mouseup', clearHold);
+      btn.addEventListener('mouseleave', clearHold);
+      btn.addEventListener('click', (e) => {
+        clearHold();
+        if (holdTriggered) { holdTriggered = false; return; }
+        actionFn(e.ctrlKey || e.metaKey);
+      });
+      btn.addEventListener('auxclick', (e) => {
+        if (e.button === 1 && !btn.disabled) {
+          e.preventDefault();
+          actionFn(true);
+        }
+      });
+      btn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (!btn.disabled) window.browserAPI.openNavHistoryMenu(anchorPos(btn));
+      });
+    }
+
+    bindNavHistoryButton(backBtn, (inNew) => window.browserAPI.back(inNew));
+    bindNavHistoryButton(forwardBtn, (inNew) => window.browserAPI.forward(inNew));
+
+    reloadBtn.addEventListener('click', (e) => window.browserAPI.reload(e.shiftKey, e.ctrlKey || e.metaKey));
+    reloadBtn.addEventListener('auxclick', (e) => {
+      if (e.button === 1) { e.preventDefault(); window.browserAPI.reload(false, true); }
+    });
+    homeBtn.addEventListener('click', (e) => window.browserAPI.home(e.ctrlKey || e.metaKey));
+    homeBtn.addEventListener('auxclick', (e) => {
+      if (e.button === 1) { e.preventDefault(); window.browserAPI.home(true); }
+    });
+
+    tabSearchBtn.addEventListener('click', () => window.browserAPI.openCommandPalette(''));
+    newTabBtn.addEventListener('click', (e) => {
+      if (e.shiftKey) window.browserAPI.newIncognitoTab();
+      else window.browserAPI.newTab('chrome://newtab', { focusOmnibox: true });
+    });
+    newTabBtn.addEventListener('auxclick', (e) => {
+      if (e.button === 1) { e.preventDefault(); window.browserAPI.reopenClosedTab(); }
+    });
+    newTabBtn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      window.browserAPI.newIncognitoTab();
+    });
+
     siteInfoBtn.addEventListener('click', () => window.browserAPI.openSiteInfoMenu(anchorPos(siteInfoBtn)));
-    zoomBtn.addEventListener('click', () => window.browserAPI.resetZoom());
+    zoomBtn.addEventListener('click', () => window.browserAPI.openZoomPopover(anchorPos(zoomBtn, true)));
+    zoomBtn.addEventListener('auxclick', (e) => {
+      if (e.button === 1) { e.preventDefault(); window.browserAPI.resetZoom(); }
+    });
+    zoomBtn.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      window.browserAPI.zoomStep(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+
     adblockBtn.addEventListener('click', () => window.browserAPI.togglePanel('adblock'));
-    bookmarkBtn.addEventListener('click', () => window.browserAPI.toggleBookmark());
+    bookmarkBtn.addEventListener('click', () => window.browserAPI.starBookmarkClick(anchorPos(bookmarkBtn, true)));
+    splitBtn.addEventListener('click', () => window.browserAPI.openSplitButtonAction(anchorPos(splitBtn, true)));
+    pipBtn.addEventListener('click', () => window.browserAPI.togglePiP());
     screenshotBtn.addEventListener('click', () => window.browserAPI.openScreenshotMenu(anchorPos(screenshotBtn, true)));
     darkWebBtn.addEventListener('click', () => window.browserAPI.toggleDarkWeb());
     sidePanelBtn.addEventListener('click', () => {
@@ -1962,7 +2095,7 @@
       window.browserAPI.togglePanel(next);
     });
     extBtn.addEventListener('click', () => window.browserAPI.togglePanel('extensions'));
-    downloadsBtn.addEventListener('click', () => window.browserAPI.togglePanel('downloads'));
+    downloadsBtn.addEventListener('click', () => window.browserAPI.openDownloadsPopover(anchorPos(downloadsBtn, true)));
     profileBtn.addEventListener('click', () => window.browserAPI.openProfileMenu(anchorPos(profileBtn, true)));
     menuBtn.addEventListener('click', () => window.browserAPI.openMainMenu(anchorPos(menuBtn, true)));
 
@@ -1976,25 +2109,19 @@
     });
     document.getElementById('closePanelBtn').addEventListener('click', () => window.browserAPI.togglePanel(null));
 
-    // 瀏覽器內建權限提示條事件
-    document.getElementById('permAllowBtn').addEventListener('click', () => {
-      window.browserAPI.respondPermission('allow', permRememberCheck.checked);
-    });
-    document.getElementById('permDenyBtn').addEventListener('click', () => {
-      window.browserAPI.respondPermission('deny', permRememberCheck.checked);
-    });
-    document.getElementById('permDismissBtn').addEventListener('click', () => {
-      window.browserAPI.respondPermission('deny', false);
-    });
+    // 權限提示條
+    document.getElementById('permAllowBtn').addEventListener('click', () => window.browserAPI.respondPermission('allow', permRememberCheck.checked));
+    document.getElementById('permDenyBtn').addEventListener('click', () => window.browserAPI.respondPermission('deny', permRememberCheck.checked));
+    document.getElementById('permDismissBtn').addEventListener('click', () => window.browserAPI.respondPermission('deny', false));
 
     // 狀態列快捷鈕
+    statusPaletteBtn.addEventListener('click', () => window.browserAPI.openCommandPalette(''));
+    statusPipBtn.addEventListener('click', () => window.browserAPI.togglePiP());
     statusMobileBtn.addEventListener('click', () => window.browserAPI.toggleMobileMode());
     statusIncognitoBtn.addEventListener('click', () => window.browserAPI.newIncognitoTab());
 
-    // 閱讀清單與筆記事件
-    document.getElementById('addReadingBtn').addEventListener('click', () => {
-      window.browserAPI.addCurrentToReadingList();
-    });
+    // 閱讀清單與筆記
+    document.getElementById('addReadingBtn').addEventListener('click', () => window.browserAPI.addCurrentToReadingList());
     document.getElementById('insertUrlNoteBtn').addEventListener('click', () => {
       if (!lastActiveUrl || lastActiveUrl === 'chrome://newtab') return;
       const prefix = notesTextarea.value && !notesTextarea.value.endsWith('\n') ? '\n' : '';
@@ -2028,26 +2155,46 @@
       }
     }
     sideNewFolderBtn.addEventListener('click', createSideFolder);
-    sideNewFolderInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') createSideFolder();
-    });
+    sideNewFolderInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') createSideFolder(); });
     sideHistorySearch.addEventListener('input', () => {
       if (lastShellState) renderSideHistory(lastShellState.recentHistory || []);
     });
 
-    // 頁面內搜尋列事件
-    findInput.addEventListener('input', () => window.browserAPI.findQuery(findInput.value));
-    findInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') window.browserAPI.findNext(!e.shiftKey);
-      else if (e.key === 'Escape') window.browserAPI.findClose();
-    });
-    document.getElementById('findPrevBtn').addEventListener('click', () => window.browserAPI.findNext(false));
-    document.getElementById('findNextBtn').addEventListener('click', () => window.browserAPI.findNext(true));
-    document.getElementById('findCloseBtn').addEventListener('click', () => window.browserAPI.findClose());
+    // ==========================================
+    // Omnibox 即時自動完成、一鍵清除與複製網址
+    // ==========================================
+    function syncOmniboxTextClass() {
+      omnibox.classList.toggle('has-text', Boolean(urlInput.value));
+    }
 
-    // Omnibox
+    omniClearBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      urlInput.value = '';
+      syncOmniboxTextClass();
+      urlInput.focus();
+      window.browserAPI.omniboxInput({ text: '', rect: getOmniboxRect(), forceOpen: true });
+      isOmniboxOpen = true;
+    });
+
+    omniCopyBtn.addEventListener('click', async () => {
+      if (!lastActiveUrl || lastActiveUrl === 'chrome://newtab') return;
+      try {
+        await navigator.clipboard.writeText(lastActiveUrl);
+      } catch {}
+      omniCopyBtn.classList.add('copied');
+      omniCopyBtn.innerHTML = ICONS.check;
+      showShellToast('已複製目前網址');
+      clearTimeout(omniCopyBtn._t);
+      omniCopyBtn._t = setTimeout(() => {
+        omniCopyBtn.classList.remove('copied');
+        omniCopyBtn.innerHTML = ICONS.copy;
+      }, 1500);
+    });
+
     urlInput.addEventListener('focus', () => {
+      clearTimeout(omniboxBlurTimer);
       omnibox.classList.add('focused');
+      syncOmniboxTextClass();
       urlInput.select();
       justFocusedOmnibox = true;
     });
@@ -2057,17 +2204,52 @@
         justFocusedOmnibox = false;
       }
     });
+    urlInput.addEventListener('input', () => {
+      syncOmniboxTextClass();
+      isOmniboxOpen = true;
+      window.browserAPI.omniboxInput({ text: urlInput.value, rect: getOmniboxRect(), forceOpen: false });
+    });
     urlInput.addEventListener('blur', () => {
       omnibox.classList.remove('focused');
       justFocusedOmnibox = false;
+      clearTimeout(omniboxBlurTimer);
+      omniboxBlurTimer = setTimeout(() => {
+        isOmniboxOpen = false;
+        window.browserAPI.omniboxClose();
+      }, 145);
     });
     urlInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        window.browserAPI.go(urlInput.value);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!isOmniboxOpen) {
+          isOmniboxOpen = true;
+          window.browserAPI.omniboxInput({ text: urlInput.value, rect: getOmniboxRect(), forceOpen: true });
+        } else {
+          window.browserAPI.omniboxMoveSelection(1);
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (isOmniboxOpen) window.browserAPI.omniboxMoveSelection(-1);
+      } else if (e.key === 'Tab' && isOmniboxOpen) {
+        e.preventDefault();
+        window.browserAPI.omniboxMoveSelection(e.shiftKey ? -1 : 1);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        isOmniboxOpen = false;
+        window.browserAPI.omniboxAccept(urlInput.value, e.altKey || e.ctrlKey || e.metaKey);
         urlInput.blur();
       } else if (e.key === 'Escape') {
-        urlInput.value = lastActiveUrl === 'chrome://newtab' ? '' : lastActiveUrl;
-        urlInput.blur();
+        e.preventDefault();
+        if (isOmniboxOpen) {
+          isOmniboxOpen = false;
+          window.browserAPI.omniboxClose();
+          urlInput.value = lastActiveUrl === 'chrome://newtab' ? '' : lastActiveUrl;
+          syncOmniboxTextClass();
+        } else {
+          urlInput.value = lastActiveUrl === 'chrome://newtab' ? '' : lastActiveUrl;
+          syncOmniboxTextClass();
+          urlInput.blur();
+        }
       }
     });
 
@@ -2075,9 +2257,11 @@
       urlInput.focus();
       urlInput.select();
     });
-    window.browserAPI.onFocusFind(() => {
-      findInput.focus();
-      findInput.select();
+    window.browserAPI.onOmniboxPreview((text) => {
+      if (document.activeElement === urlInput) {
+        urlInput.value = text || '';
+        syncOmniboxTextClass();
+      }
     });
     window.browserAPI.onHoverUrl((url) => {
       hoverUrlText.textContent = url || (lastActiveUrl ? lastActiveUrl : 'Portolan 就緒');
@@ -2095,12 +2279,8 @@
       const res = await window.browserAPI.importFolder();
       if (!res.canceled) showStatus(extStatus, res.message, !res.ok);
     });
-    adblockToggle.addEventListener('change', (e) => {
-      window.browserAPI.setAdblockEnabled(e.target.checked);
-    });
-    cosmeticToggle.addEventListener('change', (e) => {
-      window.browserAPI.setAdblockCosmeticEnabled(e.target.checked);
-    });
+    adblockToggle.addEventListener('change', (e) => window.browserAPI.setAdblockEnabled(e.target.checked));
+    cosmeticToggle.addEventListener('change', (e) => window.browserAPI.setAdblockCosmeticEnabled(e.target.checked));
     document.getElementById('updateAdblockBtn').addEventListener('click', async () => {
       showStatus(adblockStatus, '正在下載最新 EasyList + EasyPrivacy 規則庫...', false);
       const res = await window.browserAPI.updateAdblockEngine();
@@ -2112,9 +2292,7 @@
       await window.browserAPI.applyUpdate();
       updateApplyBtn.disabled = false;
     });
-    document.getElementById('updateDismissBtn').addEventListener('click', () => {
-      window.browserAPI.dismissUpdate();
-    });
+    document.getElementById('updateDismissBtn').addEventListener('click', () => window.browserAPI.dismissUpdate());
     siteWhitelistBtn.addEventListener('click', async () => {
       if (!lastActiveHost) return;
       const res = await window.browserAPI.toggleAdblockWhitelist(lastActiveHost);
@@ -2129,12 +2307,8 @@
       if (res.ok) customDomainInput.value = '';
     }
     document.getElementById('addDomainBtn').addEventListener('click', handleAddDomain);
-    customDomainInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') handleAddDomain();
-    });
-    document.getElementById('clearLogsBtn').addEventListener('click', () => {
-      window.browserAPI.clearAdblockLogs();
-    });
+    customDomainInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleAddDomain(); });
+    document.getElementById('clearLogsBtn').addEventListener('click', () => window.browserAPI.clearAdblockLogs());
 
     function createFolderIconNode() {
       const span = document.createElement('span');
@@ -2144,9 +2318,289 @@
       return span;
     }
 
+    // ==========================================
+    // 原地分頁 DOM 建構與鍵控更新（不重建節點、不吃點擊、不斷拖曳）
+    // ==========================================
+    function getOrCreateGroupPill(grp) {
+      let pill = groupPillMap.get(grp.id);
+      if (!pill) {
+        pill = document.createElement('button');
+        pill.className = 'tab-group-pill';
+        pill.dataset.groupId = grp.id;
+        pill.addEventListener('click', () => window.browserAPI.toggleTabGroup(grp.id));
+        pill.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          window.browserAPI.openTabGroupEditor(grp.id, anchorPos(pill));
+        });
+        pill.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          window.browserAPI.openTabGroupMenu(grp.id, { x: e.clientX, y: e.clientY });
+        });
+        groupPillMap.set(grp.id, pill);
+      }
+      return pill;
+    }
+
+    function getOrCreateTabRecord(tab) {
+      let rec = tabNodeMap.get(tab.id);
+      if (rec) return rec;
+
+      const el = document.createElement('div');
+      el.className = 'tab entering';
+      el.dataset.tabId = String(tab.id);
+      el.draggable = true;
+
+      const groupLine = document.createElement('span');
+      groupLine.className = 'tab-group-underline';
+
+      const incogDot = document.createElement('span');
+      incogDot.className = 'tab-incognito-dot';
+      incogDot.title = '無痕分頁';
+
+      const splitBadge = document.createElement('span');
+      splitBadge.className = 'tab-split-badge';
+      splitBadge.title = '並排分割分頁';
+      splitBadge.innerHTML = ICONS.splitTiny;
+
+      const faviconWrap = createFaviconNode(tab.favicon, tab.isLoading);
+
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'tab-title';
+
+      const audioBtn = document.createElement('button');
+      audioBtn.className = 'tab-audio-btn';
+      audioBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+      audioBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.browserAPI.toggleMuteTab(tab.id);
+      });
+
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'tab-close';
+      closeBtn.title = '關閉分頁 (中鍵亦可關閉)';
+      closeBtn.innerHTML = ICONS.closeSmall;
+      closeBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const curTab = lastShellState && lastShellState.tabs.find((x) => x.id === tab.id);
+        const nonPinnedTabs = lastShellState ? lastShellState.tabs.filter((x) => !x.pinned) : [];
+        const isLast = nonPinnedTabs.length > 0 && nonPinnedTabs[nonPinnedTabs.length - 1].id === tab.id;
+        if (curTab && !curTab.pinned && !isLast) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width > 40) {
+            tabsStrip.style.setProperty('--locked-tab-width', `${Math.round(rect.width)}px`);
+            tabsStrip.classList.add('closing-lock');
+          }
+        }
+        window.browserAPI.closeTab(tab.id);
+      });
+
+      const sep = document.createElement('span');
+      sep.className = 'tab-sep';
+
+      el.append(groupLine, incogDot, splitBadge, faviconWrap, titleSpan, audioBtn, closeBtn, sep);
+
+      // 仿 Chrome：按下左鍵 (mousedown) 立即切換分頁，0ms 延遲且永不被重繪吞掉
+      el.addEventListener('mousedown', (e) => {
+        if (e.button === 0 && !e.target.closest('.tab-close, .tab-audio-btn')) {
+          if (lastActiveTabId !== tab.id) {
+            window.browserAPI.switchTab(tab.id);
+          }
+        }
+      });
+
+      el.addEventListener('auxclick', (e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          const curTab = lastShellState && lastShellState.tabs.find((x) => x.id === tab.id);
+          if (curTab && curTab.pinned) {
+            showShellToast('釘選分頁受保護（右鍵可取消釘選或關閉）');
+          } else {
+            window.browserAPI.closeTab(tab.id);
+          }
+        }
+      });
+
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        window.browserAPI.openTabContextMenu(tab.id, { x: e.clientX, y: e.clientY });
+      });
+
+      el.addEventListener('dragstart', (e) => {
+        draggingTabId = tab.id;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(tab.id));
+      });
+      el.addEventListener('dragover', (e) => {
+        if (draggingTabId !== null && draggingTabId !== tab.id) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          const rect = el.getBoundingClientRect();
+          const after = e.clientX > rect.left + rect.width / 2;
+          el.classList.toggle('drag-over-left', !after);
+          el.classList.toggle('drag-over-right', after);
+        } else if (hasExternalTextDrag(e)) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          el.classList.add('drop-target-active');
+        }
+      });
+      el.addEventListener('dragleave', () => {
+        el.classList.remove('drag-over-left', 'drag-over-right', 'drop-target-active');
+      });
+      el.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const after = e.clientX > rect.left + rect.width / 2;
+        el.classList.remove('drag-over-left', 'drag-over-right', 'drop-target-active');
+        if (draggingTabId !== null && draggingTabId !== tab.id) {
+          e.stopPropagation();
+          window.browserAPI.reorderTab(draggingTabId, tab.id, after);
+          draggingTabId = null;
+          return;
+        }
+        const dropped = extractDroppedQuery(e);
+        if (dropped) {
+          e.stopPropagation();
+          window.browserAPI.navigateTabById(tab.id, dropped);
+        }
+        draggingTabId = null;
+      });
+      el.addEventListener('dragend', () => {
+        draggingTabId = null;
+        tabsStrip.querySelectorAll('.drag-over-left, .drag-over-right').forEach((n) => {
+          n.classList.remove('drag-over-left', 'drag-over-right');
+        });
+        if (lastShellState) reconcileTabsStrip(lastShellState);
+      });
+
+      el.addEventListener('animationend', () => el.classList.remove('entering'), { once: true });
+
+      rec = { el, groupLine, incogDot, splitBadge, faviconWrap, titleSpan, audioBtn, closeBtn };
+      tabNodeMap.set(tab.id, rec);
+      return rec;
+    }
+
+    function reconcileTabsStrip(state) {
+      const groupMap = new Map((state.tabGroups || []).map((g) => [g.id, g]));
+      const renderedGroups = new Set();
+      const desiredNodes = [];
+      let activeEl = null;
+
+      for (const tab of state.tabs) {
+        const grp = tab.groupId ? groupMap.get(tab.groupId) : null;
+        if (grp && !renderedGroups.has(grp.id)) {
+          renderedGroups.add(grp.id);
+          const pill = getOrCreateGroupPill(grp);
+          const count = state.tabs.filter((x) => x.groupId === grp.id).length;
+          pill.style.background = grp.hex || '#4c8df6';
+          pill.title = `${grp.title}（點擊折疊，雙擊改名，右鍵管理）`;
+          pill.textContent = grp.collapsed ? `${grp.title} (${count})` : grp.title;
+          desiredNodes.push(pill);
+        }
+
+        if (grp && grp.collapsed && tab.id !== state.activeTabId) {
+          continue;
+        }
+
+        const rec = getOrCreateTabRecord(tab);
+        const { el, groupLine, incogDot, splitBadge, faviconWrap, titleSpan, audioBtn } = rec;
+        const isActive = tab.id === state.activeTabId;
+        el.classList.toggle('active', isActive);
+        el.classList.toggle('pinned', Boolean(tab.pinned));
+        el.classList.toggle('sleeping', Boolean(tab.isSleeping));
+        el.classList.toggle('in-split', Boolean(tab.inSplit));
+
+        const fullTitle = [
+          tab.isIncognito ? '[無痕]' : '',
+          tab.isSleeping ? '[休眠]' : '',
+          tab.inSplit ? '[並排]' : '',
+          tab.title,
+          tab.url && !tab.url.startsWith('chrome://') ? `\n${tab.url}` : ''
+        ].filter(Boolean).join(' ');
+        if (el.title !== fullTitle) el.title = fullTitle;
+
+        if (grp) {
+          groupLine.classList.add('show');
+          groupLine.style.background = grp.hex || '#4c8df6';
+        } else {
+          groupLine.classList.remove('show');
+        }
+
+        incogDot.classList.toggle('show', Boolean(tab.isIncognito));
+        splitBadge.classList.toggle('show', Boolean(tab.inSplit));
+        updateFaviconWrap(faviconWrap, tab.favicon, tab.isLoading);
+
+        if (titleSpan.textContent !== tab.title) titleSpan.textContent = tab.title;
+
+        const showAudio = Boolean(tab.isAudible || tab.isMuted);
+        audioBtn.classList.toggle('show', showAudio);
+        if (showAudio) {
+          audioBtn.classList.toggle('muted', Boolean(tab.isMuted));
+          const nextTitle = tab.isMuted ? '取消靜音' : '將分頁靜音';
+          if (audioBtn.title !== nextTitle) audioBtn.title = nextTitle;
+          const nextIcon = tab.isMuted ? ICONS.volumeOff : ICONS.volumeOn;
+          if (audioBtn.dataset.iconState !== (tab.isMuted ? 'off' : 'on')) {
+            audioBtn.dataset.iconState = tab.isMuted ? 'off' : 'on';
+            audioBtn.innerHTML = nextIcon;
+          }
+        }
+
+        if (isActive) activeEl = el;
+        desiredNodes.push(el);
+      }
+
+      // 拖曳期間不移動／移除 DOM 節點，確保 HTML5 拖曳零中斷
+      if (draggingTabId === null) {
+        const desiredSet = new Set(desiredNodes);
+        for (const child of Array.from(tabsStrip.children)) {
+          if (!desiredSet.has(child)) child.remove();
+        }
+        for (let i = 0; i < desiredNodes.length; i++) {
+          const node = desiredNodes[i];
+          if (tabsStrip.children[i] !== node) {
+            tabsStrip.insertBefore(node, tabsStrip.children[i] || null);
+          }
+        }
+        // 清理已關閉分頁／群組的快取參考
+        const liveTabIds = new Set(state.tabs.map((t) => t.id));
+        for (const tid of Array.from(tabNodeMap.keys())) {
+          if (!liveTabIds.has(tid)) tabNodeMap.delete(tid);
+        }
+        const liveGroupIds = new Set((state.tabGroups || []).map((g) => g.id));
+        for (const gid of Array.from(groupPillMap.keys())) {
+          if (!liveGroupIds.has(gid)) groupPillMap.delete(gid);
+        }
+      }
+
+      const activeChanged = state.activeTabId !== lastActiveTabId;
+      lastActiveTabId = state.activeTabId;
+      knownTabIds = new Set(state.tabs.map((t) => t.id));
+      if (activeChanged && activeEl) {
+        activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      }
+    }
+
     function renderSideBookmarks(list) {
       const q = sideBmSearch.value.trim().toLowerCase();
       sideBmList.innerHTML = '';
+
+      const bindLinkClicks = (el, bm) => {
+        el.addEventListener('click', (e) => {
+          if (bm.type === 'folder') window.browserAPI.openInternalPage('bookmarks', `?folder=${encodeURIComponent(bm.id)}`);
+          else window.browserAPI.go(bm.url, e.ctrlKey || e.metaKey || e.shiftKey);
+        });
+        el.addEventListener('auxclick', (e) => {
+          if (e.button === 1 && bm.type !== 'folder') {
+            e.preventDefault();
+            window.browserAPI.go(bm.url, true);
+          }
+        });
+        el.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          window.browserAPI.openBookmarkContextMenu(bm.id, { x: e.clientX, y: e.clientY });
+        });
+      };
 
       if (q) {
         const filtered = list.filter(
@@ -2162,15 +2616,8 @@
         filtered.forEach((bm) => {
           const item = document.createElement('div');
           item.className = 'card-item clickable';
-          item.title = bm.type === 'folder' ? `${bm.title}（右鍵顯示選項）` : `${bm.url}（右鍵顯示選項）`;
-          item.addEventListener('click', () => {
-            if (bm.type === 'folder') window.browserAPI.openInternalPage('bookmarks', `?folder=${encodeURIComponent(bm.id)}`);
-            else window.browserAPI.go(bm.url);
-          });
-          item.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            window.browserAPI.openBookmarkContextMenu(bm.id, { x: e.clientX, y: e.clientY });
-          });
+          item.title = bm.type === 'folder' ? `${bm.title}（右鍵管理）` : `${bm.url}（中鍵開新分頁，右鍵管理）`;
+          bindLinkClicks(item, bm);
           item.appendChild(bm.type === 'folder' ? createFolderIconNode() : createFaviconNode(bm.favicon, false));
           const meta = document.createElement('div');
           meta.className = 'card-meta';
@@ -2180,8 +2627,7 @@
           const sub = document.createElement('div');
           sub.className = 'card-sub';
           sub.textContent = bm.type === 'folder' ? '書籤群組' : bm.url;
-          meta.appendChild(name);
-          meta.appendChild(sub);
+          meta.append(name, sub);
           item.appendChild(meta);
           sideBmList.appendChild(item);
         });
@@ -2208,8 +2654,7 @@
           const sub = document.createElement('div');
           sub.className = 'card-sub';
           sub.textContent = `${count} 個項目`;
-          meta.appendChild(name);
-          meta.appendChild(sub);
+          meta.append(name, sub);
           head.appendChild(meta);
 
           const openAllBtn = document.createElement('button');
@@ -2242,20 +2687,15 @@
             window.browserAPI.openBookmarkContextMenu(f.id, { x: e.clientX, y: e.clientY });
           });
 
-          wrap.appendChild(head);
-          wrap.appendChild(childrenBox);
+          wrap.append(head, childrenBox);
           container.appendChild(wrap);
         });
 
         links.forEach((bm) => {
           const item = document.createElement('div');
           item.className = 'card-item clickable';
-          item.title = `${bm.url}（右鍵顯示選項）`;
-          item.addEventListener('click', () => window.browserAPI.go(bm.url));
-          item.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            window.browserAPI.openBookmarkContextMenu(bm.id, { x: e.clientX, y: e.clientY });
-          });
+          item.title = `${bm.url}（中鍵開新分頁，右鍵顯示選項）`;
+          bindLinkClicks(item, bm);
           item.appendChild(createFaviconNode(bm.favicon, false));
           const meta = document.createElement('div');
           meta.className = 'card-meta';
@@ -2265,8 +2705,7 @@
           const sub = document.createElement('div');
           sub.className = 'card-sub';
           sub.textContent = bm.url;
-          meta.appendChild(name);
-          meta.appendChild(sub);
+          meta.append(name, sub);
           item.appendChild(meta);
           container.appendChild(item);
         });
@@ -2295,11 +2734,20 @@
         sideHistoryList.appendChild(empty);
         return;
       }
-      filtered.slice(0, 40).forEach((h) => {
+      filtered.slice(0, 45).forEach((h) => {
         const item = document.createElement('div');
         item.className = 'card-item clickable';
-        item.title = h.url;
-        item.addEventListener('click', () => window.browserAPI.newTab(h.url));
+        item.title = `${h.url}（點擊於目前分頁開啟，中鍵／Ctrl+點擊於新分頁開啟）`;
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.action-btn')) return;
+          window.browserAPI.go(h.url, e.ctrlKey || e.metaKey || e.shiftKey);
+        });
+        item.addEventListener('auxclick', (e) => {
+          if (e.button === 1) {
+            e.preventDefault();
+            window.browserAPI.go(h.url, true);
+          }
+        });
         const meta = document.createElement('div');
         meta.className = 'card-meta';
         const name = document.createElement('div');
@@ -2308,14 +2756,24 @@
         const sub = document.createElement('div');
         sub.className = 'card-sub';
         sub.textContent = h.url;
-        meta.appendChild(name);
-        meta.appendChild(sub);
-        item.appendChild(meta);
+        meta.append(name, sub);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'action-btn danger';
+        delBtn.textContent = '移除';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          window.browserAPI.deleteHistoryItem(h.id);
+        });
+
+        item.append(meta, delBtn);
         sideHistoryList.appendChild(item);
       });
     }
 
-    // 狀態同步渲染
+    // ==========================================
+    // 主狀態同步渲染
+    // ==========================================
     window.browserAPI.onStateUpdate((state) => {
       lastShellState = state;
       applyShellTheme(state);
@@ -2325,10 +2783,17 @@
       document.body.classList.toggle('no-status-bar', !state.showStatusBar);
       document.body.classList.toggle('page-loading', Boolean(state.isLoading));
 
-      const isFindOpen = Boolean(state.findState && state.findState.open);
-      document.body.classList.toggle('find-open', isFindOpen);
-      if (lastFindOpen && !isFindOpen) findInput.value = '';
-      lastFindOpen = isFindOpen;
+      // 側邊欄寬度與可自訂工具列按鈕
+      document.documentElement.style.setProperty('--side-panel-width', `${state.sidePanelWidth || 360}px`);
+      const tb = state.toolbarButtons || {};
+      homeBtn.classList.toggle('tb-hidden', tb.home === false);
+      splitBtn.classList.toggle('tb-hidden', tb.split === false);
+      pipBtn.classList.toggle('tb-hidden', !tb.pip);
+      screenshotBtn.classList.toggle('tb-hidden', tb.screenshot === false);
+      darkWebBtn.classList.toggle('tb-hidden', tb.darkWeb === false);
+      sidePanelBtn.classList.toggle('tb-hidden', tb.sidePanel === false);
+      extBtn.classList.toggle('tb-hidden', tb.extensions === false);
+      downloadsBtn.classList.toggle('tb-hidden', tb.downloads === false);
 
       const hasPerm = Boolean(state.permissionPrompt);
       document.body.classList.toggle('permission-open', hasPerm);
@@ -2386,7 +2851,6 @@
         (tabsAtBottom ? 0 : 40) +
         46 +
         (state.showBookmarksBar && !bmAtBottom ? 34 : 0) +
-        (isFindOpen ? 42 : 0) +
         (hasPerm ? 46 : 0) +
         (hasCws ? 44 : 0) +
         (hasUpdate ? 44 : 0);
@@ -2397,180 +2861,9 @@
       document.documentElement.style.setProperty('--tabs-bottom-offset', `${statusH}px`);
       document.documentElement.style.setProperty('--bm-bottom-offset', `${statusH + tabsBottomH}px`);
 
-      if (state.findState) {
-        findCount.textContent = `${state.findState.activeMatch}/${state.findState.totalMatches}`;
-      }
-
-      // 1. 分頁列（支援群組、無痕、休眠、釘選、音訊靜音與拖曳排序）
-      const tabsKey = JSON.stringify([
-        state.tabs.map((t) => [t.id, t.title, t.favicon, t.isLoading, t.pinned, t.groupId, t.isIncognito, t.isSleeping, t.isAudible, t.isMuted]),
-        state.tabGroups || []
-      ]) + '|' + state.activeTabId;
-
-      if (tabsKey !== lastTabsKey) {
-        const activeChanged = state.activeTabId !== lastActiveTabId;
-        lastTabsKey = tabsKey;
-        lastActiveTabId = state.activeTabId;
-        tabsStrip.innerHTML = '';
-
-        const groupMap = new Map((state.tabGroups || []).map((g) => [g.id, g]));
-        const renderedGroups = new Set();
-        let activeEl = null;
-
-        state.tabs.forEach((tab) => {
-          const grp = tab.groupId ? groupMap.get(tab.groupId) : null;
-          if (grp && !renderedGroups.has(grp.id)) {
-            renderedGroups.add(grp.id);
-            const pill = document.createElement('button');
-            pill.className = 'tab-group-pill';
-            pill.style.background = grp.hex || '#4c8df6';
-            pill.title = `${grp.title}（點擊折疊／展開，右鍵管理）`;
-            const count = state.tabs.filter((x) => x.groupId === grp.id).length;
-            pill.textContent = grp.collapsed ? `${grp.title} (${count})` : grp.title;
-            pill.addEventListener('click', () => window.browserAPI.toggleTabGroup(grp.id));
-            pill.addEventListener('contextmenu', (e) => {
-              e.preventDefault();
-              window.browserAPI.openTabGroupMenu(grp.id, { x: e.clientX, y: e.clientY });
-            });
-            tabsStrip.appendChild(pill);
-          }
-
-          if (grp && grp.collapsed && tab.id !== state.activeTabId) {
-            return;
-          }
-
-          const isNew = !knownTabIds.has(tab.id);
-          const el = document.createElement('div');
-          el.className =
-            'tab' +
-            (tab.id === state.activeTabId ? ' active' : '') +
-            (tab.pinned ? ' pinned' : '') +
-            (tab.isSleeping ? ' sleeping' : '') +
-            (isNew ? ' entering' : '');
-          el.title = [
-            tab.isIncognito ? '[無痕]' : '',
-            tab.isSleeping ? '[休眠]' : '',
-            tab.title
-          ].filter(Boolean).join(' ');
-          el.draggable = true;
-
-          el.addEventListener('dragstart', (e) => {
-            draggingTabId = tab.id;
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', String(tab.id));
-          });
-          el.addEventListener('dragover', (e) => {
-            if (draggingTabId !== null && draggingTabId !== tab.id) {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = 'move';
-              const rect = el.getBoundingClientRect();
-              const after = e.clientX > rect.left + rect.width / 2;
-              el.classList.toggle('drag-over-left', !after);
-              el.classList.toggle('drag-over-right', after);
-            } else if (hasExternalTextDrag(e)) {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = 'copy';
-              el.classList.add('drop-target-active');
-            }
-          });
-          el.addEventListener('dragleave', () => {
-            el.classList.remove('drag-over-left', 'drag-over-right', 'drop-target-active');
-          });
-          el.addEventListener('drop', (e) => {
-            e.preventDefault();
-            const rect = el.getBoundingClientRect();
-            const after = e.clientX > rect.left + rect.width / 2;
-            el.classList.remove('drag-over-left', 'drag-over-right', 'drop-target-active');
-            if (draggingTabId !== null && draggingTabId !== tab.id) {
-              e.stopPropagation();
-              window.browserAPI.reorderTab(draggingTabId, tab.id, after);
-              draggingTabId = null;
-              return;
-            }
-            const dropped = extractDroppedQuery(e);
-            if (dropped) {
-              e.stopPropagation();
-              window.browserAPI.navigateTabById(tab.id, dropped);
-            }
-            draggingTabId = null;
-          });
-          el.addEventListener('dragend', () => {
-            draggingTabId = null;
-            tabsStrip.querySelectorAll('.drag-over-left, .drag-over-right').forEach((n) => {
-              n.classList.remove('drag-over-left', 'drag-over-right');
-            });
-          });
-
-          el.addEventListener('click', () => window.browserAPI.switchTab(tab.id));
-          el.addEventListener('auxclick', (e) => {
-            if (e.button === 1 && !tab.pinned) {
-              e.preventDefault();
-              window.browserAPI.closeTab(tab.id);
-            }
-          });
-          el.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            window.browserAPI.openTabContextMenu(tab.id, { x: e.clientX, y: e.clientY });
-          });
-
-          if (grp) {
-            const line = document.createElement('span');
-            line.className = 'tab-group-underline';
-            line.style.background = grp.hex || '#4c8df6';
-            el.appendChild(line);
-          }
-
-          if (tab.isIncognito) {
-            const dot = document.createElement('span');
-            dot.className = 'tab-incognito-dot';
-            dot.title = '無痕分頁';
-            el.appendChild(dot);
-          }
-
-          el.appendChild(createFaviconNode(tab.favicon, tab.isLoading));
-
-          if (!tab.pinned) {
-            const titleSpan = document.createElement('span');
-            titleSpan.className = 'tab-title';
-            titleSpan.textContent = tab.title;
-            el.appendChild(titleSpan);
-
-            if (tab.isAudible || tab.isMuted) {
-              const audioBtn = document.createElement('button');
-              audioBtn.className = 'tab-audio-btn' + (tab.isMuted ? ' muted' : '');
-              audioBtn.title = tab.isMuted ? '取消靜音' : '將分頁靜音';
-              audioBtn.innerHTML = tab.isMuted ? ICONS.volumeOff : ICONS.volumeOn;
-              audioBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                window.browserAPI.toggleMuteTab(tab.id);
-              });
-              el.appendChild(audioBtn);
-            }
-
-            const closeBtn = document.createElement('button');
-            closeBtn.className = 'tab-close';
-            closeBtn.title = '關閉分頁';
-            closeBtn.innerHTML = ICONS.closeSmall;
-            closeBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              window.browserAPI.closeTab(tab.id);
-            });
-            el.appendChild(closeBtn);
-          }
-
-          const sep = document.createElement('span');
-          sep.className = 'tab-sep';
-          el.appendChild(sep);
-
-          if (tab.id === state.activeTabId) activeEl = el;
-          tabsStrip.appendChild(el);
-        });
-
-        knownTabIds = new Set(state.tabs.map((t) => t.id));
-        if (activeChanged && activeEl) {
-          activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-        }
-      }
+      // 1. 原地協調分頁列 DOM
+      reconcileTabsStrip(state);
+      layoutSplitVisuals();
 
       // 2. 導覽列與 Omnibox
       const currentUrl = state.activeUrl || '';
@@ -2578,7 +2871,9 @@
       lastActiveHost = state.activeHost || '';
       if (document.activeElement !== urlInput) {
         urlInput.value = currentUrl === 'chrome://newtab' ? '' : currentUrl;
+        syncOmniboxTextClass();
       }
+      omnibox.classList.toggle('has-real-url', Boolean(currentUrl && !currentUrl.startsWith('chrome://')));
 
       const isInsecureHttp = currentUrl.startsWith('http://');
       const isIncognito = Boolean(state.activeIsIncognito);
@@ -2595,8 +2890,9 @@
       backBtn.disabled = !state.canGoBack;
       forwardBtn.disabled = !state.canGoForward;
       reloadBtn.innerHTML = state.isLoading ? ICONS.stop : ICONS.reload;
-      reloadBtn.title = state.isLoading ? '停止載入' : '重新整理 (Ctrl+R)';
+      reloadBtn.title = state.isLoading ? '停止載入 (Esc)' : '重新整理 (Ctrl+R，Shift+點擊強制重載，中鍵複製分頁)';
 
+      splitBtn.classList.toggle('panel-active', Boolean(state.splitView && state.splitView.active));
       darkWebBtn.classList.toggle('panel-active', Boolean(state.activeForceDark));
       sidePanelBtn.classList.toggle('panel-active', Boolean(state.activePanel));
       statusMobileBtn.classList.toggle('active', Boolean(state.activeMobileMode));
@@ -2628,8 +2924,8 @@
 
       profileBtn.title = `Portolan 隔離設定檔\n${state.userDataDir}`;
 
-      // 狀態列摘要
       const tabSummaryParts = [`${state.tabs.length} 個分頁`];
+      if (state.splitView && state.splitView.active) tabSummaryParts.push('並排中');
       if (state.sleepingCount > 0) tabSummaryParts.push(`${state.sleepingCount} 個休眠`);
       statusTabSummary.textContent = tabSummaryParts.join(' · ');
 
@@ -2643,14 +2939,19 @@
         p.classList.toggle('active', p.id === `pane-${state.activePanel}`);
       });
 
-      if (!notesInitialized && state.notes && typeof state.notes.content === 'string') {
-        notesInitialized = true;
-        notesTextarea.value = state.notes.content;
+      // 筆記同步：初次載入或透過網頁右鍵摘錄更新時自動刷新 textarea（不覆蓋正在打字的游標）
+      if (state.notes && typeof state.notes.content === 'string') {
+        const updatedAt = Number(state.notes.updatedAt) || 0;
+        if (!notesInitialized || (updatedAt > lastNotesUpdatedAt && document.activeElement !== notesTextarea)) {
+          notesInitialized = true;
+          lastNotesUpdatedAt = updatedAt;
+          notesTextarea.value = state.notes.content;
+        }
       }
 
-      // 4. 書籤列（根目錄書籤與書籤群組，支援點擊展開群組、中鍵全開、拖曳歸類）
+      // 4. 書籤列（拖曳書籤期間不重建 DOM，完整支援 Ctrl+Click／中鍵開新分頁）
       const bookmarksKey = JSON.stringify(state.bookmarks);
-      if (bookmarksKey !== lastBookmarksKey) {
+      if (bookmarksKey !== lastBookmarksKey && draggingBookmarkId === null) {
         lastBookmarksKey = bookmarksKey;
         bookmarksList.innerHTML = '';
         const rootItems = state.bookmarks.filter((b) => !(b.parentId || ''));
@@ -2663,7 +2964,7 @@
 
           if (isFolder) {
             const count = state.bookmarks.filter((x) => (x.parentId || '') === bm.id).length;
-            btn.title = `書籤群組：${bm.title}（${count} 個項目；點擊展開，中鍵全開，右鍵管理）`;
+            btn.title = `書籤群組：${bm.title}（${count} 個項目；點擊展開，中鍵全開，右鍵改名／管理）`;
             btn.appendChild(createFolderIconNode());
             const span = document.createElement('span');
             span.className = 'bm-title';
@@ -2693,9 +2994,7 @@
                 btn.classList.add('drop-target-active');
               }
             });
-            btn.addEventListener('dragleave', () => {
-              btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-target-active');
-            });
+            btn.addEventListener('dragleave', () => btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-target-active'));
             btn.addEventListener('drop', (e) => {
               const rect = btn.getBoundingClientRect();
               const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
@@ -2706,11 +3005,9 @@
                 const srcId = draggingBookmarkId;
                 draggingBookmarkId = null;
                 draggingBookmarkIsFolder = false;
-                if (ratio < 0.28) {
-                  window.browserAPI.reorderBookmark(srcId, bm.id, false);
-                } else if (ratio > 0.72) {
-                  window.browserAPI.reorderBookmark(srcId, bm.id, true);
-                } else {
+                if (ratio < 0.28) window.browserAPI.reorderBookmark(srcId, bm.id, false);
+                else if (ratio > 0.72) window.browserAPI.reorderBookmark(srcId, bm.id, true);
+                else {
                   window.browserAPI.moveBookmarkToFolder(srcId, bm.id);
                   showShellToast(`已移入資料夾「${bm.title}」`);
                 }
@@ -2726,20 +3023,19 @@
               }
             });
           } else {
-            btn.title = `${bm.title}\n${bm.url}（拖到左右邊緣調整順序，拖到中央合併資料夾）`;
+            btn.title = `${bm.title}\n${bm.url}\n（中鍵／Ctrl+點擊開新分頁；拖到邊緣排序、拖到中央合併資料夾）`;
             btn.appendChild(createFaviconNode(bm.favicon, false));
             const span = document.createElement('span');
             span.className = 'bm-title';
             span.textContent = bm.title;
             btn.appendChild(span);
-            btn.addEventListener('click', () => window.browserAPI.go(bm.url));
+            btn.addEventListener('click', (e) => window.browserAPI.go(bm.url, e.ctrlKey || e.metaKey || e.shiftKey));
             btn.addEventListener('auxclick', (e) => {
               if (e.button === 1) {
                 e.preventDefault();
-                window.browserAPI.newTab(bm.url);
+                window.browserAPI.go(bm.url, true);
               }
             });
-            // 拖到書籤左右 28% 調整順序；拖到中央 44% 合併成新資料夾
             btn.addEventListener('dragover', (e) => {
               if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
                 e.preventDefault();
@@ -2747,20 +3043,13 @@
                 const rect = btn.getBoundingClientRect();
                 const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
                 btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active');
-                if (draggingBookmarkIsFolder) {
-                  btn.classList.add(ratio < 0.5 ? 'bm-drop-left' : 'bm-drop-right');
-                } else if (ratio < 0.28) {
-                  btn.classList.add('bm-drop-left');
-                } else if (ratio > 0.72) {
-                  btn.classList.add('bm-drop-right');
-                } else {
-                  btn.classList.add('drop-merge-active');
-                }
+                if (draggingBookmarkIsFolder) btn.classList.add(ratio < 0.5 ? 'bm-drop-left' : 'bm-drop-right');
+                else if (ratio < 0.28) btn.classList.add('bm-drop-left');
+                else if (ratio > 0.72) btn.classList.add('bm-drop-right');
+                else btn.classList.add('drop-merge-active');
               }
             });
-            btn.addEventListener('dragleave', () => {
-              btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active');
-            });
+            btn.addEventListener('dragleave', () => btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active'));
             btn.addEventListener('drop', (e) => {
               const rect = btn.getBoundingClientRect();
               const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
@@ -2772,15 +3061,10 @@
                 const srcIsFolder = draggingBookmarkIsFolder;
                 draggingBookmarkId = null;
                 draggingBookmarkIsFolder = false;
-                if (srcIsFolder) {
-                  window.browserAPI.reorderBookmark(srcId, bm.id, ratio >= 0.5);
-                } else if (ratio < 0.28) {
-                  window.browserAPI.reorderBookmark(srcId, bm.id, false);
-                } else if (ratio > 0.72) {
-                  window.browserAPI.reorderBookmark(srcId, bm.id, true);
-                } else {
-                  window.browserAPI.groupBookmarksIntoFolder(srcId, bm.id);
-                }
+                if (srcIsFolder) window.browserAPI.reorderBookmark(srcId, bm.id, ratio >= 0.5);
+                else if (ratio < 0.28) window.browserAPI.reorderBookmark(srcId, bm.id, false);
+                else if (ratio > 0.72) window.browserAPI.reorderBookmark(srcId, bm.id, true);
+                else window.browserAPI.groupBookmarksIntoFolder(srcId, bm.id);
               }
             });
           }
@@ -2827,15 +3111,14 @@
             const meta = document.createElement('div');
             meta.className = 'card-meta';
             meta.style.cursor = 'pointer';
-            meta.addEventListener('click', () => window.browserAPI.newTab(r.url));
+            meta.addEventListener('click', (e) => window.browserAPI.go(r.url, e.ctrlKey || e.metaKey || true));
             const name = document.createElement('div');
             name.className = 'card-name' + (r.read ? ' read-done' : '');
             name.textContent = r.title;
             const sub = document.createElement('div');
             sub.className = 'card-sub';
             sub.textContent = r.url;
-            meta.appendChild(name);
-            meta.appendChild(sub);
+            meta.append(name, sub);
 
             const actions = document.createElement('div');
             actions.className = 'card-actions';
@@ -2847,24 +3130,22 @@
             delBtn.className = 'action-btn danger';
             delBtn.textContent = '移除';
             delBtn.addEventListener('click', () => window.browserAPI.deleteReadingItem(r.id));
-            actions.appendChild(readBtn);
-            actions.appendChild(delBtn);
+            actions.append(readBtn, delBtn);
 
-            item.appendChild(meta);
-            item.appendChild(actions);
+            item.append(meta, actions);
             readingListContainer.appendChild(item);
           });
         }
       }
 
       // 6. 側邊歷史紀錄
-      const historyKey = JSON.stringify((state.recentHistory || []).slice(0, 30));
+      const historyKey = JSON.stringify((state.recentHistory || []).slice(0, 40));
       if (historyKey !== lastHistoryKey) {
         lastHistoryKey = historyKey;
         renderSideHistory(state.recentHistory || []);
       }
 
-      // 7. 側邊下載列表
+      // 7. 側邊下載列表（強化：支援直接點檔名開啟、暫停／繼續／取消）
       const dlKey = JSON.stringify(state.downloads || []);
       if (dlKey !== lastDownloadsKey) {
         lastDownloadsKey = dlKey;
@@ -2884,12 +3165,20 @@
             const name = document.createElement('div');
             name.className = 'card-name';
             name.textContent = d.filename;
+            if (d.state === 'completed') {
+              name.style.cursor = 'pointer';
+              name.title = '點擊直接開啟檔案';
+              name.addEventListener('click', () => window.browserAPI.downloadAction(d.id, 'open'));
+            }
             const pct = d.totalBytes > 0 ? Math.min(100, Math.round((d.receivedBytes / d.totalBytes) * 100)) : 0;
             const sub = document.createElement('div');
             sub.className = 'card-sub';
-            sub.textContent = d.state === 'completed' ? '已完成' : d.state === 'progressing' ? `下載中 ${pct}%` : d.state;
-            meta.appendChild(name);
-            meta.appendChild(sub);
+            sub.textContent = d.state === 'completed'
+              ? '已完成（點擊開啟）'
+              : d.state === 'progressing'
+                ? `${d.isPaused ? '已暫停' : '下載中'} ${pct}%`
+                : d.state;
+            meta.append(name, sub);
             if (d.state === 'progressing') {
               const bar = document.createElement('div');
               bar.className = 'mini-progress';
@@ -2901,15 +3190,28 @@
             }
             const actions = document.createElement('div');
             actions.className = 'card-actions';
-            if (d.state === 'completed') {
+            if (d.state === 'progressing') {
+              const pauseBtn = document.createElement('button');
+              pauseBtn.className = 'action-btn compact';
+              pauseBtn.textContent = d.isPaused ? '繼續' : '暫停';
+              pauseBtn.addEventListener('click', () => window.browserAPI.downloadAction(d.id, d.isPaused ? 'resume' : 'pause'));
+              const cancelBtn = document.createElement('button');
+              cancelBtn.className = 'action-btn danger';
+              cancelBtn.textContent = '取消';
+              cancelBtn.addEventListener('click', () => window.browserAPI.downloadAction(d.id, 'cancel'));
+              actions.append(pauseBtn, cancelBtn);
+            } else if (d.state === 'completed') {
+              const openBtn = document.createElement('button');
+              openBtn.className = 'action-btn compact';
+              openBtn.textContent = '開啟';
+              openBtn.addEventListener('click', () => window.browserAPI.downloadAction(d.id, 'open'));
               const showBtn = document.createElement('button');
               showBtn.className = 'action-btn compact';
               showBtn.textContent = '位置';
               showBtn.addEventListener('click', () => window.browserAPI.downloadAction(d.id, 'show'));
-              actions.appendChild(showBtn);
+              actions.append(openBtn, showBtn);
             }
-            item.appendChild(meta);
-            item.appendChild(actions);
+            item.append(meta, actions);
             sideDownloadsList.appendChild(item);
           });
         }
@@ -2937,8 +3239,7 @@
             const sub = document.createElement('div');
             sub.className = 'card-sub';
             sub.textContent = ext.description ? `v${ext.version} · ${ext.description}` : `v${ext.version} · ${ext.id}`;
-            meta.appendChild(name);
-            meta.appendChild(sub);
+            meta.append(name, sub);
 
             if (Array.isArray(ext.unsupportedApis) && ext.unsupportedApis.length > 0) {
               const warn = document.createElement('div');
@@ -2963,8 +3264,7 @@
             delBtn.addEventListener('click', () => window.browserAPI.removeExtension(ext.id));
             actions.appendChild(delBtn);
 
-            item.appendChild(meta);
-            item.appendChild(actions);
+            item.append(meta, actions);
             extList.appendChild(item);
           });
         }
@@ -3015,8 +3315,7 @@
             delBtn.className = 'action-btn danger';
             delBtn.textContent = '移除';
             delBtn.addEventListener('click', () => window.browserAPI.removeAdblockWhitelist(domain));
-            item.appendChild(name);
-            item.appendChild(delBtn);
+            item.append(name, delBtn);
             whitelistDomainList.appendChild(item);
           });
         }
@@ -3038,8 +3337,7 @@
             delBtn.className = 'action-btn danger';
             delBtn.textContent = '刪除';
             delBtn.addEventListener('click', () => window.browserAPI.removeAdblockDomain(domain));
-            item.appendChild(name);
-            item.appendChild(delBtn);
+            item.append(name, delBtn);
             customDomainList.appendChild(item);
           });
         }
@@ -3063,8 +3361,7 @@
             const sub = document.createElement('div');
             sub.className = 'card-sub';
             sub.textContent = `${log.time} · ${log.type}`;
-            meta.appendChild(name);
-            meta.appendChild(sub);
+            meta.append(name, sub);
             item.appendChild(meta);
             blockedLogList.appendChild(item);
           });

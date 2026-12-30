@@ -7,24 +7,49 @@ contextBridge.exposeInMainWorld('browserAPI', {
   newIncognitoTab: (url) => ipcRenderer.send('tab:new-incognito', url),
   switchTab: (id) => ipcRenderer.send('tab:switch', id),
   closeTab: (id) => ipcRenderer.send('tab:close', id),
+  reopenClosedTab: () => ipcRenderer.send('tab:reopen-closed'),
   reorderTab: (draggedId, targetId, insertAfter) => ipcRenderer.send('tab:reorder', draggedId, targetId, insertAfter),
   togglePinTab: (id) => ipcRenderer.send('tab:toggle-pin', id),
   toggleMuteTab: (id) => ipcRenderer.send('tab:toggle-mute', id),
   toggleTabGroup: (groupId) => ipcRenderer.send('tab:toggle-group', groupId),
+  openTabGroupEditor: (groupId, pos) => ipcRenderer.send('overlay:open-tab-group-edit', groupId, pos),
   navigateTabById: (tabId, url) => ipcRenderer.send('tab:navigate-id', tabId, url),
   openInternalPage: (route, query) => ipcRenderer.send('page:open-internal', route, query),
 
-  go: (url) => ipcRenderer.send('nav:go', url),
-  back: () => ipcRenderer.send('nav:back'),
-  forward: () => ipcRenderer.send('nav:forward'),
-  reload: () => ipcRenderer.send('nav:reload'),
-  home: () => ipcRenderer.send('nav:home'),
+  // 導覽與進階工具
+  go: (url, openInNewTab = false) => ipcRenderer.send('nav:go', url, Boolean(openInNewTab)),
+  back: (inNewTab = false) => ipcRenderer.send('nav:back', Boolean(inNewTab)),
+  forward: (inNewTab = false) => ipcRenderer.send('nav:forward', Boolean(inNewTab)),
+  reload: (ignoreCache = false, inNewTab = false) => ipcRenderer.send('nav:reload', Boolean(ignoreCache), Boolean(inNewTab)),
+  home: (inNewTab = false) => ipcRenderer.send('nav:home', Boolean(inNewTab)),
   resetZoom: () => ipcRenderer.send('nav:zoom-reset'),
+  zoomStep: (dir) => ipcRenderer.send('nav:zoom-step', dir),
+  openZoomPopover: (pos) => ipcRenderer.send('overlay:open-zoom', pos),
   toggleDarkWeb: () => ipcRenderer.send('nav:toggle-dark-web'),
   toggleMobileMode: () => ipcRenderer.send('nav:toggle-mobile'),
+  togglePiP: () => ipcRenderer.send('nav:pip'),
+  translatePage: () => ipcRenderer.send('nav:translate-page'),
   screenshot: (mode) => ipcRenderer.send('nav:screenshot', mode),
   exportPdf: () => ipcRenderer.send('nav:pdf'),
   toggleDevTools: () => ipcRenderer.send('nav:devtools'),
+
+  // 雙分頁並排分割檢視 (Split View)
+  openSplitButtonAction: (pos) => ipcRenderer.send('split:toolbar-click', pos),
+  setSplitRatio: (ratio) => ipcRenderer.send('split:set-ratio', ratio),
+  closeSplitView: () => ipcRenderer.send('split:close'),
+  swapSplitPanes: () => ipcRenderer.send('split:swap'),
+
+  // Omnibox 自動完成與浮動彈出層 (Overlay)
+  omniboxInput: (payload) => ipcRenderer.send('omnibox:input', payload),
+  omniboxMoveSelection: (delta) => ipcRenderer.send('omnibox:move-selection', delta),
+  omniboxAccept: (rawText, openInNewTab = false) => ipcRenderer.send('omnibox:accept', { rawText, openInNewTab }),
+  omniboxClose: () => ipcRenderer.send('omnibox:close'),
+  openCommandPalette: (subMode = '') => ipcRenderer.send('overlay:open-palette', subMode),
+  openDownloadsPopover: (pos) => ipcRenderer.send('overlay:open-downloads', pos),
+  dismissOverlay: () => ipcRenderer.send('overlay:dismiss-transient'),
+
+  // 書籤與資料夾
+  starBookmarkClick: (pos) => ipcRenderer.send('bookmarks:star-click', pos),
   toggleBookmark: () => ipcRenderer.send('bookmarks:toggle'),
   toggleBookmarksBar: () => ipcRenderer.send('bookmarks:toggle-bar'),
   addQuickBookmark: (data) => ipcRenderer.send('bookmarks:add-quick', data),
@@ -38,11 +63,14 @@ contextBridge.exposeInMainWorld('browserAPI', {
   respondPermission: (decision, remember = true) => ipcRenderer.send('permission:respond', decision, remember),
 
   // 頁面內搜尋
-  findQuery: (q) => ipcRenderer.send('find:query', q),
+  openFind: () => ipcRenderer.send('find:open'),
+  findQuery: (q, matchCase = false) => ipcRenderer.send('find:query', q, Boolean(matchCase)),
   findNext: (forward) => ipcRenderer.send('find:next', forward),
   findClose: () => ipcRenderer.send('find:close'),
 
   // 原生選單與統一側邊欄
+  openNavHistoryMenu: (pos) => ipcRenderer.send('menu:nav-history', pos),
+  openToolbarContextMenu: (pos) => ipcRenderer.send('menu:toolbar-context', pos),
   openTabSearchMenu: (pos) => ipcRenderer.send('menu:tab-search', pos),
   openSiteInfoMenu: (pos) => ipcRenderer.send('menu:site-info', pos),
   openTabContextMenu: (tabId, pos) => ipcRenderer.send('menu:tab-context', tabId, pos),
@@ -55,11 +83,13 @@ contextBridge.exposeInMainWorld('browserAPI', {
   openMainMenu: (pos) => ipcRenderer.send('menu:main', pos),
   openProfileMenu: (pos) => ipcRenderer.send('menu:profile', pos),
   togglePanel: (panelName) => ipcRenderer.send('panel:toggle', panelName),
+  setSidePanelWidth: (width, persist = false) => ipcRenderer.send('panel:set-width', width, Boolean(persist)),
 
-  // 閱讀清單、筆記與下載側邊欄操作
+  // 閱讀清單、筆記、歷史與下載側邊欄操作
   addCurrentToReadingList: () => ipcRenderer.send('reading:add-current'),
   toggleReadingItem: (id) => ipcRenderer.send('reading:toggle', id),
   deleteReadingItem: (id) => ipcRenderer.send('reading:delete', id),
+  deleteHistoryItem: (id) => ipcRenderer.invoke('history:delete', id),
   saveNotes: (content) => ipcRenderer.send('notes:save', content),
   downloadAction: (id, action) => ipcRenderer.invoke('downloads:action', id, action),
 
@@ -91,8 +121,8 @@ contextBridge.exposeInMainWorld('browserAPI', {
   onFocusOmnibox: (callback) => {
     ipcRenderer.on('ui:focus-omnibox', () => callback());
   },
-  onFocusFind: (callback) => {
-    ipcRenderer.on('ui:focus-find', () => callback());
+  onOmniboxPreview: (callback) => {
+    ipcRenderer.on('ui:omnibox-preview', (_event, text) => callback(text));
   },
   onHoverUrl: (callback) => {
     ipcRenderer.on('ui:hover-url', (_event, url) => callback(url));

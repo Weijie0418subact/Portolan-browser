@@ -2,7 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('internalAPI', {
   navigate: (url) => ipcRenderer.send('internal:navigate', url),
-  openNewTab: (url) => ipcRenderer.send('internal:open-new-tab', url),
+  openNewTab: (url, background = false) => ipcRenderer.send('internal:open-new-tab', url, Boolean(background)),
+  queryNtpSuggestions: (q) => ipcRenderer.invoke('internal:ntp-suggest', q),
   openPanel: (panel) => ipcRenderer.send('panel:toggle', panel),
   openBookmarkContextMenu: (bmId) => ipcRenderer.send('internal:bookmark-context', bmId),
   openBookmarksPageContextMenu: () => ipcRenderer.send('internal:bookmarks-page-context'),

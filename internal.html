@@ -159,9 +159,14 @@
     .ntp-shell.has-custom-bg .ntp-search-input::placeholder { color: rgba(255, 255, 255, 0.72); }
     .ntp-shell.has-custom-bg .ntp-search-icon { color: rgba(255, 255, 255, 0.82); }
 
-    .ntp-search-wrap {
+    .ntp-search-container {
       width: 100%;
       max-width: 580px;
+      position: relative;
+      z-index: 15;
+    }
+    .ntp-search-wrap {
+      width: 100%;
       height: 48px;
       border-radius: 24px;
       background: var(--surface);
@@ -187,6 +192,65 @@
       font-family: inherit;
       font-size: 15px;
       outline: none;
+    }
+    .ntp-suggest-box {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 56px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+      padding: 6px;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      overflow: hidden;
+      animation: fadeSlideUp 0.16s var(--ease-out-expo);
+    }
+    .ntp-suggest-box.open { display: flex; }
+    .ntp-suggest-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      color: var(--text);
+      transition: background-color 0.12s ease;
+    }
+    .ntp-suggest-row:hover,
+    .ntp-suggest-row.selected {
+      background: var(--surface-hover);
+    }
+    .ntp-suggest-row.selected {
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .ntp-suggest-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex-shrink: 1;
+    }
+    .ntp-suggest-sub {
+      font-size: 12px;
+      color: var(--text-sub);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    .ntp-suggest-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .ntp-shortcuts {
@@ -863,11 +927,14 @@
 
     <div class="ntp-logo">Portolan<span class="ntp-logo-dot">.</span></div>
 
-    <div class="ntp-search-wrap">
-      <svg class="ntp-search-icon" viewBox="0 0 24 24" width="19" height="19" fill="currentColor">
-        <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
-      </svg>
-      <input type="text" class="ntp-search-input" id="ntpSearchInput" placeholder="搜尋網頁或輸入網址" />
+    <div class="ntp-search-container">
+      <div class="ntp-search-wrap">
+        <svg class="ntp-search-icon" viewBox="0 0 24 24" width="19" height="19" fill="currentColor">
+          <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+        </svg>
+        <input type="text" class="ntp-search-input" id="ntpSearchInput" placeholder="搜尋網頁或輸入網址（按 / 快速聚焦）" autocomplete="off" />
+      </div>
+      <div class="ntp-suggest-box" id="ntpSuggestBox"></div>
     </div>
 
     <div class="ntp-shortcuts" id="ntpShortcuts"></div>
@@ -1151,6 +1218,20 @@
               <button class="btn primary" id="saveHomeUrlBtn">儲存</button>
             </div>
           </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">網址列與新分頁即時搜尋建議</div>
+              <div class="setting-desc">輸入關鍵字時同步提供搜尋引擎自動完成、書籤、紀錄與即時計算（無痕分頁自動停用）</div>
+            </div>
+            <input type="checkbox" id="setSearchSuggestions" style="width:18px;height:18px;cursor:pointer;" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">從網頁開啟的新分頁緊鄰目前分頁右側</div>
+              <div class="setting-desc">點擊連結開新分頁時排在目前分頁旁，關閉後自動切回原來源分頁</div>
+            </div>
+            <input type="checkbox" id="setOpenLinksAdjacent" style="width:18px;height:18px;cursor:pointer;" />
+          </div>
         </div>
 
         <div class="card">
@@ -1223,12 +1304,16 @@
         <div class="card">
           <div class="card-header">常用快捷鍵一覽</div>
           <div class="shortcuts-grid">
+            <div class="shortcut-item"><span>快搜分頁與指令面板</span><span class="kbd">Ctrl + K</span></div>
+            <div class="shortcut-item"><span>雙分頁並排分割檢視</span><span class="kbd">Alt + Shift + S</span></div>
+            <div class="shortcut-item"><span>影片子母畫面 (PiP)</span><span class="kbd">Alt + P</span></div>
+            <div class="shortcut-item"><span>加入／編輯書籤</span><span class="kbd">Ctrl + D</span></div>
             <div class="shortcut-item"><span>新增分頁</span><span class="kbd">Ctrl + T</span></div>
             <div class="shortcut-item"><span>新增無痕分頁</span><span class="kbd">Ctrl + Shift + N</span></div>
             <div class="shortcut-item"><span>重開已關閉分頁</span><span class="kbd">Ctrl + Shift + T</span></div>
             <div class="shortcut-item"><span>關閉分頁</span><span class="kbd">Ctrl + W</span></div>
-            <div class="shortcut-item"><span>聚焦網址列</span><span class="kbd">Ctrl + L</span></div>
-            <div class="shortcut-item"><span>頁面內搜尋</span><span class="kbd">Ctrl + F</span></div>
+            <div class="shortcut-item"><span>聚焦網址列</span><span class="kbd">Ctrl + L / F6</span></div>
+            <div class="shortcut-item"><span>浮動頁面內搜尋</span><span class="kbd">Ctrl + F / F3</span></div>
             <div class="shortcut-item"><span>儲存畫面截圖</span><span class="kbd">Ctrl + Shift + S</span></div>
             <div class="shortcut-item"><span>另存網頁為 PDF</span><span class="kbd">Ctrl + Shift + P</span></div>
             <div class="shortcut-item"><span>複製目前網址</span><span class="kbd">Ctrl + Shift + C</span></div>
@@ -2013,12 +2098,109 @@
     }
 
     // ==========================================
-    // 新分頁
+    // 新分頁（含即時搜尋／書籤／歷史自動完成與中鍵開啟）
     // ==========================================
     const ntpSearchInput = document.getElementById('ntpSearchInput');
+    const ntpSuggestBox = document.getElementById('ntpSuggestBox');
+    let ntpSuggestItems = [];
+    let ntpSuggestIdx = 0;
+    let ntpSuggestTimer = null;
+
+    function closeNtpSuggest() {
+      ntpSuggestItems = [];
+      ntpSuggestIdx = 0;
+      ntpSuggestBox.classList.remove('open');
+      ntpSuggestBox.innerHTML = '';
+    }
+
+    function renderNtpSuggest() {
+      ntpSuggestBox.innerHTML = '';
+      if (!ntpSuggestItems.length) {
+        ntpSuggestBox.classList.remove('open');
+        return;
+      }
+      ntpSuggestItems.forEach((it, idx) => {
+        const row = document.createElement('div');
+        row.className = 'ntp-suggest-row' + (idx === ntpSuggestIdx ? ' selected' : '');
+        row.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          const target = it.value || it.url || it.title;
+          closeNtpSuggest();
+          if (e.button === 1 || e.ctrlKey || e.metaKey || e.altKey) {
+            window.internalAPI.openNewTab(target, e.button === 1 || e.ctrlKey || e.metaKey);
+          } else {
+            window.internalAPI.navigate(target);
+          }
+        });
+        const t = document.createElement('span');
+        t.className = 'ntp-suggest-title';
+        t.textContent = it.title || it.value;
+        const s = document.createElement('span');
+        s.className = 'ntp-suggest-sub';
+        s.textContent = it.subtitle ? `— ${it.subtitle}` : '';
+        row.append(t, s);
+        if (it.badge) {
+          const b = document.createElement('span');
+          b.className = 'ntp-suggest-badge';
+          b.textContent = it.badge;
+          row.appendChild(b);
+        }
+        ntpSuggestBox.appendChild(row);
+      });
+      ntpSuggestBox.classList.add('open');
+    }
+
+    ntpSearchInput.addEventListener('input', () => {
+      const q = ntpSearchInput.value.trim();
+      clearTimeout(ntpSuggestTimer);
+      if (!q) {
+        closeNtpSuggest();
+        return;
+      }
+      ntpSuggestTimer = setTimeout(async () => {
+        try {
+          const res = await window.internalAPI.queryNtpSuggestions(q);
+          if (ntpSearchInput.value.trim() !== q) return;
+          ntpSuggestItems = Array.isArray(res) ? res : [];
+          ntpSuggestIdx = 0;
+          renderNtpSuggest();
+        } catch {}
+      }, 95);
+    });
+    ntpSearchInput.addEventListener('blur', () => {
+      setTimeout(closeNtpSuggest, 140);
+    });
     ntpSearchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && ntpSearchInput.value.trim()) {
-        window.internalAPI.navigate(ntpSearchInput.value.trim());
+      if (e.key === 'ArrowDown' && ntpSuggestItems.length > 0) {
+        e.preventDefault();
+        ntpSuggestIdx = (ntpSuggestIdx + 1) % ntpSuggestItems.length;
+        renderNtpSuggest();
+      } else if (e.key === 'ArrowUp' && ntpSuggestItems.length > 0) {
+        e.preventDefault();
+        ntpSuggestIdx = (ntpSuggestIdx - 1 + ntpSuggestItems.length) % ntpSuggestItems.length;
+        renderNtpSuggest();
+      } else if (e.key === 'Escape') {
+        closeNtpSuggest();
+      } else if (e.key === 'Enter') {
+        const chosen = ntpSuggestItems[ntpSuggestIdx];
+        const target = (chosen && (chosen.value || chosen.url)) || ntpSearchInput.value.trim();
+        if (!target) return;
+        closeNtpSuggest();
+        if (e.altKey || e.ctrlKey || e.metaKey) window.internalAPI.openNewTab(target, false);
+        else window.internalAPI.navigate(target);
+      }
+    });
+
+    // 在新分頁按「/」快速聚焦中央搜尋框
+    window.addEventListener('keydown', (e) => {
+      if (
+        currentRoute === 'newtab' &&
+        e.key === '/' &&
+        !e.ctrlKey && !e.metaKey && !e.altKey &&
+        document.activeElement && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)
+      ) {
+        e.preventDefault();
+        ntpSearchInput.focus();
       }
     });
 
@@ -2032,15 +2214,25 @@
       applyTheme(extractThemeConfig(settings));
 
       const engineName = (settings.searchEngines && settings.searchEngines[settings.searchEngine]?.name) || 'Google';
-      ntpSearchInput.placeholder = `使用 ${engineName} 搜尋或輸入網址`;
+      ntpSearchInput.placeholder = `使用 ${engineName} 搜尋或輸入網址（按 / 快速聚焦）`;
 
       const grid = document.getElementById('ntpShortcuts');
       grid.innerHTML = '';
       bms.filter((b) => b.type !== 'folder').slice(0, 8).forEach((bm) => {
         const tile = document.createElement('button');
         tile.className = 'shortcut-tile';
-        tile.title = `${bm.url}（右鍵顯示選項）`;
-        tile.addEventListener('click', () => window.internalAPI.navigate(bm.url));
+        tile.title = `${bm.url}（中鍵開新分頁，右鍵顯示選項）`;
+        tile.addEventListener('click', (e) => {
+          if (e.ctrlKey || e.metaKey) window.internalAPI.openNewTab(bm.url, true);
+          else if (e.shiftKey) window.internalAPI.openNewTab(bm.url, false);
+          else window.internalAPI.navigate(bm.url);
+        });
+        tile.addEventListener('auxclick', (e) => {
+          if (e.button === 1) {
+            e.preventDefault();
+            window.internalAPI.openNewTab(bm.url, true);
+          }
+        });
         tile.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -2161,6 +2353,8 @@
       document.getElementById('setSearchEngine').value = s.searchEngine;
       document.getElementById('setStartupMode').value = s.startupMode;
       document.getElementById('setHomeUrl').value = s.homeUrl;
+      document.getElementById('setSearchSuggestions').checked = s.searchSuggestions !== false;
+      document.getElementById('setOpenLinksAdjacent').checked = s.openLinksNextToActive !== false;
       document.getElementById('downloadDirDesc').textContent =
         s.downloadDir ? s.effectiveDownloadDir : `${s.effectiveDownloadDir}（預設隨身攜帶目錄）`;
       document.getElementById('setAdblock').checked = ab.enabled;
@@ -2381,6 +2575,14 @@
       if (!val) return showToast('請輸入有效網址', true);
       await window.internalAPI.updateSettings({ homeUrl: val });
       showToast('已儲存首頁網址');
+    });
+    document.getElementById('setSearchSuggestions').addEventListener('change', async (e) => {
+      await window.internalAPI.updateSettings({ searchSuggestions: e.target.checked });
+      showToast(e.target.checked ? '已啟用即時搜尋建議' : '已停用即時搜尋建議');
+    });
+    document.getElementById('setOpenLinksAdjacent').addEventListener('change', async (e) => {
+      await window.internalAPI.updateSettings({ openLinksNextToActive: e.target.checked });
+      showToast('已更新新分頁開啟位置偏好');
     });
     document.getElementById('pickDownloadDirBtn').addEventListener('click', async () => {
       const res = await window.internalAPI.pickDownloadDir();
@@ -3039,7 +3241,13 @@
           const title = document.createElement('div');
           title.className = 'item-title';
           title.textContent = h.title || h.url;
-          title.addEventListener('click', () => window.internalAPI.openNewTab(h.url));
+          title.addEventListener('click', (e) => window.internalAPI.openNewTab(h.url, e.ctrlKey || e.metaKey));
+          title.addEventListener('auxclick', (e) => {
+            if (e.button === 1) {
+              e.preventDefault();
+              window.internalAPI.openNewTab(h.url, true);
+            }
+          });
           const sub = document.createElement('div');
           sub.className = 'item-sub';
           sub.textContent = h.url;

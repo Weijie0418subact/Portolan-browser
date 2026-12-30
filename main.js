@@ -73,6 +73,8 @@ const APP_ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
 const INTERNAL_HTML_PATH = path.join(__dirname, 'internal.html');
 const INTERNAL_HTML_URL = pathToFileURL(INTERNAL_HTML_PATH).href;
 const INTERNAL_HTML_URL_LOWER = INTERNAL_HTML_URL.toLowerCase();
+const OVERLAY_HTML_PATH = path.join(__dirname, 'overlay.html');
+const ERROR_PAGE_PREFIX = 'portolan-asset://error/';
 
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.custom.portolan');
@@ -89,12 +91,14 @@ if (!gotSingleInstanceLock) {
 const TAB_BAR_HEIGHT = 40;
 const NAV_BAR_HEIGHT = 46;
 const BOOKMARKS_BAR_HEIGHT = 34;
-const FIND_BAR_HEIGHT = 42;
 const PERMISSION_BAR_HEIGHT = 46;
 const CWS_BAR_HEIGHT = 44;
 const UPDATE_BAR_HEIGHT = 44;
 const STATUS_BAR_HEIGHT = 26;
-const SIDE_PANEL_WIDTH = 360;
+const SPLIT_GAP_WIDTH = 6;
+const SPLIT_ACTIVE_HEADER = 3;
+
+const ZOOM_LEVELS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0];
 
 const BUILTIN_WALLPAPERS_DIR = path.join(__dirname, 'assets', 'wallpapers');
 const CWS_HOME_URL = 'https://chromewebstore.google.com/';
@@ -118,7 +122,9 @@ const GROUP_COLORS = {
   red: { label: '珊瑚紅', hex: '#ea4335' },
   yellow: { label: '琥珀黃', hex: '#fbbc04' },
   purple: { label: '暮光紫', hex: '#a142f4' },
-  cyan: { label: '青瓷藍', hex: '#24c1e0' }
+  cyan: { label: '青瓷藍', hex: '#24c1e0' },
+  pink: { label: '櫻花粉', hex: '#f538a0' },
+  orange: { label: '暖陽橘', hex: '#fa903e' }
 };
 
 const INTERNAL_ROUTES = {
@@ -129,6 +135,16 @@ const INTERNAL_ROUTES = {
   history: '瀏覽紀錄',
   downloads: '下載項目'
 };
+
+const INTERNAL_COMMAND_SUGGESTIONS = [
+  { route: 'chrome://settings', title: '瀏覽器設定', keywords: 'settings 設定 主題 同步 更新 權限' },
+  { route: 'chrome://bookmarks', title: '書籤管理員', keywords: 'bookmarks 書籤 資料夾 匯入 匯出' },
+  { route: 'chrome://history', title: '瀏覽紀錄', keywords: 'history 歷史 瀏覽紀錄' },
+  { route: 'chrome://downloads', title: '下載項目', keywords: 'downloads 下載 檔案' },
+  { route: 'chrome://cookies', title: 'Cookie 與網站資料', keywords: 'cookies 網站資料 快取' },
+  { route: 'chrome://extensions', title: '擴充功能側邊欄', keywords: 'extensions 擴充 外掛 crx' },
+  { route: 'chrome://adblock', title: '廣告與追蹤器攔截', keywords: 'adblock 廣告 攔截 白名單' }
+];
 
 const PERMISSION_LABELS = {
   media: '攝影機 / 麥克風',
@@ -146,24 +162,24 @@ const PERMISSION_LABELS = {
 
 const PRESET_OVERLAY_PALETTE = {
   dark: {
-    'chrome-blue': { focus: '#1f2020', blur: '#18191a', toolbar: '#3c3c3c', symFocus: '#e3e3e3', symBlur: '#9aa0a6' },
-    slate: { focus: '#16181d', blur: '#111317', toolbar: '#2b2f38', symFocus: '#e3e3e3', symBlur: '#94a3b8' },
-    ocean: { focus: '#0f1f26', blur: '#0b171d', toolbar: '#1e3640', symFocus: '#e2f1f5', symBlur: '#8eaeb8' },
-    forest: { focus: '#142119', blur: '#0f1913', toolbar: '#24382c', symFocus: '#e2efe7', symBlur: '#8fa99a' },
-    rose: { focus: '#26161c', blur: '#1d1115', toolbar: '#3d252e', symFocus: '#f5e4eb', symBlur: '#b594a1' },
-    amber: { focus: '#231c13', blur: '#1b150e', toolbar: '#3a2f20', symFocus: '#f5ebd9', symBlur: '#b3a38d' },
-    dusk: { focus: '#1b1728', blur: '#14111e', toolbar: '#2f2944', symFocus: '#eae5f8', symBlur: '#9d95b8' },
-    nord: { focus: '#222731', blur: '#1b1f27', toolbar: '#353c4a', symFocus: '#eceff4', symBlur: '#9aa5b8' }
+    'chrome-blue': { focus: '#1f2020', blur: '#18191a', toolbar: '#3c3c3c', symFocus: '#e3e3e3', symBlur: '#9aa0a6', accent: '#a8c7fa' },
+    slate: { focus: '#16181d', blur: '#111317', toolbar: '#2b2f38', symFocus: '#e3e3e3', symBlur: '#94a3b8', accent: '#cbd5e1' },
+    ocean: { focus: '#0f1f26', blur: '#0b171d', toolbar: '#1e3640', symFocus: '#e2f1f5', symBlur: '#8eaeb8', accent: '#67e8f9' },
+    forest: { focus: '#142119', blur: '#0f1913', toolbar: '#24382c', symFocus: '#e2efe7', symBlur: '#8fa99a', accent: '#86efac' },
+    rose: { focus: '#26161c', blur: '#1d1115', toolbar: '#3d252e', symFocus: '#f5e4eb', symBlur: '#b594a1', accent: '#fda4af' },
+    amber: { focus: '#231c13', blur: '#1b150e', toolbar: '#3a2f20', symFocus: '#f5ebd9', symBlur: '#b3a38d', accent: '#fcd34d' },
+    dusk: { focus: '#1b1728', blur: '#14111e', toolbar: '#2f2944', symFocus: '#eae5f8', symBlur: '#9d95b8', accent: '#c4b5fd' },
+    nord: { focus: '#222731', blur: '#1b1f27', toolbar: '#353c4a', symFocus: '#eceff4', symBlur: '#9aa5b8', accent: '#88c0d0' }
   },
   light: {
-    'chrome-blue': { focus: '#d3e3fd', blur: '#e7edf6', toolbar: '#ffffff', symFocus: '#1f1f1f', symBlur: '#5f6368' },
-    slate: { focus: '#dce3ec', blur: '#eaedf2', toolbar: '#ffffff', symFocus: '#1e293b', symBlur: '#475569' },
-    ocean: { focus: '#cdeef5', blur: '#e3f4f8', toolbar: '#ffffff', symFocus: '#0e2c36', symBlur: '#4a6b75' },
-    forest: { focus: '#d1f2de', blur: '#e5f6ec', toolbar: '#ffffff', symFocus: '#132a1d', symBlur: '#4b6355' },
-    rose: { focus: '#fddde3', blur: '#f8eaed', toolbar: '#ffffff', symFocus: '#331620', symBlur: '#6d4b57' },
-    amber: { focus: '#fde9bf', blur: '#f7efe0', toolbar: '#ffffff', symFocus: '#302310', symBlur: '#6d5c45' },
-    dusk: { focus: '#e3dcfe', blur: '#eeebfa', toolbar: '#ffffff', symFocus: '#21183a', symBlur: '#5a5073' },
-    nord: { focus: '#d5dde9', blur: '#e6ebf2', toolbar: '#f7f9fc', symFocus: '#2e3440', symBlur: '#4c566a' }
+    'chrome-blue': { focus: '#d3e3fd', blur: '#e7edf6', toolbar: '#ffffff', symFocus: '#1f1f1f', symBlur: '#5f6368', accent: '#0b57d0' },
+    slate: { focus: '#dce3ec', blur: '#eaedf2', toolbar: '#ffffff', symFocus: '#1e293b', symBlur: '#475569', accent: '#334155' },
+    ocean: { focus: '#cdeef5', blur: '#e3f4f8', toolbar: '#ffffff', symFocus: '#0e2c36', symBlur: '#4a6b75', accent: '#0e7490' },
+    forest: { focus: '#d1f2de', blur: '#e5f6ec', toolbar: '#ffffff', symFocus: '#132a1d', symBlur: '#4b6355', accent: '#15803d' },
+    rose: { focus: '#fddde3', blur: '#f8eaed', toolbar: '#ffffff', symFocus: '#331620', symBlur: '#6d4b57', accent: '#be123c' },
+    amber: { focus: '#fde9bf', blur: '#f7efe0', toolbar: '#ffffff', symFocus: '#302310', symBlur: '#6d5c45', accent: '#b45309' },
+    dusk: { focus: '#e3dcfe', blur: '#eeebfa', toolbar: '#ffffff', symFocus: '#21183a', symBlur: '#5a5073', accent: '#6d28d9' },
+    nord: { focus: '#d5dde9', blur: '#e6ebf2', toolbar: '#f7f9fc', symFocus: '#2e3440', symBlur: '#4c566a', accent: '#4c6d99' }
   }
 };
 
@@ -179,21 +195,44 @@ const updater = new GitHubUpdater({
 });
 
 let mainWindow = null;
+let overlayView = null;
+let overlayReady = false;
 let incognitoSession = null;
-const incognitoPermissions = new Map(); // `${origin}|${perm}` -> 'allow' | 'deny'
+const incognitoPermissions = new Map();
 
 const tabs = new Map();
-const tabGroups = new Map(); // id -> { id, title, color, collapsed }
-const closedTabsStack = [];
+const tabGroups = new Map();
+const closedTabsStack = []; // { url, title, favicon, pinned }
 const activeDownloads = new Map();
 
-// 瀏覽器內建權限提示佇列（取代系統彈窗並去重）
 const pendingPermissionQueue = [];
-let activePermissionPrompt = null; // { id, origin, permission, label, isIncognito, callbacks: [] }
+let activePermissionPrompt = null;
 
 let activeTabId = null;
-let activePanel = null; // null | 'extensions' | 'adblock' | 'bookmarks' | 'history' | 'reading' | 'notes' | 'downloads'
-let findState = { open: false, query: '', activeMatch: 0, totalMatches: 0 };
+let splitPair = null; // null | { leftId, rightId, ratio: 0.5 }
+let activePanel = null;
+let findState = { open: false, query: '', activeMatch: 0, totalMatches: 0, matchCase: false };
+
+// 浮動彈出層狀態 (overlayView)
+let overlayState = {
+  mode: null, // null | 'omnibox' | 'palette' | 'find' | 'bookmark-edit' | 'tab-group-edit' | 'downloads' | 'zoom'
+  x: 0,
+  y: 0,
+  width: 0,
+  height: 0,
+  maxHeight: 500
+};
+
+// Omnibox 自動完成即時狀態
+let omniboxSession = {
+  rawQuery: '',
+  items: [],
+  selectedIndex: 0,
+  rect: null,
+  liveReq: null,
+  debounceTimer: null
+};
+
 const dismissedCwsIds = new Set();
 let isWindowFocused = true;
 let isHtmlFullscreen = false;
@@ -204,6 +243,10 @@ let windowStateTimer = null;
 
 function isInternalHtmlUrl(rawUrl) {
   return String(rawUrl || '').toLowerCase().startsWith(INTERNAL_HTML_URL_LOWER);
+}
+
+function isErrorPageUrl(rawUrl) {
+  return String(rawUrl || '').toLowerCase().startsWith(ERROR_PAGE_PREFIX);
 }
 
 function parseInternalRouteInfo(rawUrl) {
@@ -249,6 +292,11 @@ function shouldShowUpdateBar() {
   return false;
 }
 
+function getSidePanelWidth() {
+  return store.getSettings().sidePanelWidth || 360;
+}
+
+// 頁面搜尋 Ctrl+F 已改為右上角浮動膠囊，不再推擠網頁高度！
 function getTopBarHeight() {
   if (isHtmlFullscreen) return 0;
   const s = store.getSettings();
@@ -256,7 +304,6 @@ function getTopBarHeight() {
     (s.tabBarPosition !== 'bottom' ? TAB_BAR_HEIGHT : 0) +
     NAV_BAR_HEIGHT +
     (s.showBookmarksBar && s.bookmarksBarPosition !== 'bottom' ? BOOKMARKS_BAR_HEIGHT : 0) +
-    (findState.open ? FIND_BAR_HEIGHT : 0) +
     (activePermissionPrompt ? PERMISSION_BAR_HEIGHT : 0) +
     (getActiveCwsInfo() ? CWS_BAR_HEIGHT : 0) +
     (shouldShowUpdateBar() ? UPDATE_BAR_HEIGHT : 0)
@@ -271,6 +318,15 @@ function getBottomBarHeight() {
     (s.showBookmarksBar && s.bookmarksBarPosition === 'bottom' ? BOOKMARKS_BAR_HEIGHT : 0) +
     (s.showStatusBar ? STATUS_BAR_HEIGHT : 0)
   );
+}
+
+function isSplitModeVisible() {
+  if (!splitPair) return false;
+  if (!tabs.has(splitPair.leftId) || !tabs.has(splitPair.rightId)) {
+    splitPair = null;
+    return false;
+  }
+  return activeTabId === splitPair.leftId || activeTabId === splitPair.rightId;
 }
 
 function isSafeFavicon(url) {
@@ -298,6 +354,17 @@ function getHostname(url) {
 function isLocalOrPrivateHost(input) {
   return /^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})(:\d+)?([/?#]|$)/i.test(
     input
+  );
+}
+
+function looksLikeDirectUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s || /\s/.test(s)) return false;
+  if (/^(https?|file|about|chrome|portolan|portable|chrome-extension|view-source):/i.test(s)) return true;
+  if (isLocalOrPrivateHost(s)) return true;
+  return (
+    /^([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]|$)/i.test(s) ||
+    /^\d{1,3}(\.\d{1,3}){3}(:\d+)?([/?#]|$)/.test(s)
   );
 }
 
@@ -335,6 +402,33 @@ function resolveEffectiveMode(settings) {
     return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   }
   return settings.theme === 'light' ? 'light' : 'dark';
+}
+
+function getContrastInkHex(hex) {
+  const clean = String(hex || '').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#ffffff';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luma > 0.62 ? '#111827' : '#ffffff';
+}
+
+function getOverlayThemePayload() {
+  const settings = store.getSettings();
+  const mode = resolveEffectiveMode(settings);
+  const isLight = mode === 'light';
+  const presetMap = PRESET_OVERLAY_PALETTE[mode];
+  const palette = presetMap[settings.themePreset] || presetMap['chrome-blue'];
+  const accent = /^#[0-9a-fA-F]{6}$/.test(settings.accentColor) ? settings.accentColor : palette.accent;
+  return {
+    isLight,
+    accent,
+    accentInk: getContrastInkHex(accent),
+    surface: isLight ? '#ffffff' : '#252629',
+    surfaceElevated: isLight ? '#f2f5fa' : '#2e3035',
+    border: isLight ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.13)'
+  };
 }
 
 function getOverlayColors(settings, focused) {
@@ -474,21 +568,182 @@ function saveWindowStateNow() {
   });
 }
 
-function updateActiveViewBounds() {
-  if (!mainWindow || mainWindow.isDestroyed() || !activeTabId || !tabs.has(activeTabId)) return;
-  const activeTab = tabs.get(activeTabId);
-  if (!activeTab.view) return;
+// ==========================================
+// 2.5 宣告式視圖與浮動彈出層同步引擎 (Single / Split / Overlay)
+// ==========================================
+function computeFindOverlayBounds(winWidth, topHeight, panelWidth) {
+  const w = 382;
+  const h = 70;
+  const availRight = Math.max(w + 16, winWidth - panelWidth);
+  return {
+    x: Math.max(8, availRight - w - 10),
+    y: Math.max(4, topHeight + 4),
+    width: w,
+    height: h,
+    maxHeight: h
+  };
+}
+
+function syncContentViews() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   const [width, height] = mainWindow.getContentSize();
   const topHeight = getTopBarHeight();
   const bottomHeight = getBottomBarHeight();
-  const panelWidth = !isHtmlFullscreen && activePanel ? SIDE_PANEL_WIDTH : 0;
+  const panelWidth = !isHtmlFullscreen && activePanel ? getSidePanelWidth() : 0;
+  const availWidth = Math.max(0, width - panelWidth);
+  const availHeight = Math.max(0, height - topHeight - bottomHeight);
 
-  activeTab.view.setBounds({
-    x: 0,
-    y: topHeight,
-    width: Math.max(0, width - panelWidth),
-    height: Math.max(0, height - topHeight - bottomHeight)
+  const desiredViews = [];
+
+  if (isSplitModeVisible()) {
+    const leftTab = tabs.get(splitPair.leftId);
+    const rightTab = tabs.get(splitPair.rightId);
+    if (leftTab && rightTab) {
+      if (leftTab.isSleeping || !leftTab.view) wakeTabIfSleeping(leftTab);
+      if (rightTab.isSleeping || !rightTab.view) wakeTabIfSleeping(rightTab);
+
+      const ratio = Math.min(0.78, Math.max(0.22, Number(splitPair.ratio) || 0.5));
+      const usableW = Math.max(0, availWidth - SPLIT_GAP_WIDTH);
+      const leftW = Math.round(usableW * ratio);
+      const rightW = Math.max(0, usableW - leftW);
+      const paneY = isHtmlFullscreen ? 0 : topHeight + SPLIT_ACTIVE_HEADER;
+      const paneH = isHtmlFullscreen ? availHeight : Math.max(0, availHeight - SPLIT_ACTIVE_HEADER);
+
+      if (leftTab.view) {
+        desiredViews.push(leftTab.view);
+        leftTab.view.setBounds({ x: 0, y: paneY, width: leftW, height: paneH });
+      }
+      if (rightTab.view) {
+        desiredViews.push(rightTab.view);
+        rightTab.view.setBounds({ x: leftW + SPLIT_GAP_WIDTH, y: paneY, width: rightW, height: paneH });
+      }
+    }
+  } else if (activeTabId && tabs.has(activeTabId)) {
+    const activeTab = tabs.get(activeTabId);
+    if (activeTab.isSleeping || !activeTab.view) wakeTabIfSleeping(activeTab);
+    if (activeTab.view) {
+      desiredViews.push(activeTab.view);
+      activeTab.view.setBounds({
+        x: 0,
+        y: topHeight,
+        width: availWidth,
+        height: availHeight
+      });
+    }
+  }
+
+  // 若沒有其他暫態彈出層但 findState.open 為真，自動掛載右上角浮動搜尋膠囊
+  if (!overlayState.mode && findState.open && !isHtmlFullscreen) {
+    const fb = computeFindOverlayBounds(width, topHeight, panelWidth);
+    overlayState = { mode: 'find', ...fb };
+  }
+
+  if (overlayView && overlayReady && overlayState.mode && !isHtmlFullscreen) {
+    if (overlayState.mode === 'find') {
+      const fb = computeFindOverlayBounds(width, topHeight, panelWidth);
+      overlayState.x = fb.x;
+      overlayState.y = fb.y;
+      overlayState.width = fb.width;
+    } else if (overlayState.mode === 'palette') {
+      const pw = Math.min(604, Math.max(360, width - 32));
+      overlayState.width = pw;
+      overlayState.x = Math.round((width - pw) / 2);
+      overlayState.y = Math.max(46, topHeight + 8);
+    }
+
+    const clampedW = Math.min(width, Math.max(160, Math.round(overlayState.width || 320)));
+    const clampedH = Math.min(
+      Math.max(56, height - 16),
+      Math.max(56, Math.min(overlayState.maxHeight || 520, Math.round(overlayState.height || 120)))
+    );
+    const clampedX = Math.max(0, Math.min(width - clampedW, Math.round(overlayState.x || 0)));
+    const clampedY = Math.max(0, Math.min(height - clampedH, Math.round(overlayState.y || 0)));
+
+    desiredViews.push(overlayView);
+    overlayView.setBounds({
+      x: clampedX,
+      y: clampedY,
+      width: clampedW,
+      height: clampedH
+    });
+  }
+
+  // 最小差異協調 contentView.children，確保層級順序（Overlay 永遠在最上層）
+  const currentChildren = mainWindow.contentView.children || [];
+  for (const child of [...currentChildren]) {
+    if (!desiredViews.includes(child)) {
+      try {
+        mainWindow.contentView.removeChildView(child);
+      } catch {}
+    }
+  }
+  for (let i = 0; i < desiredViews.length; i++) {
+    const v = desiredViews[i];
+    const curList = mainWindow.contentView.children || [];
+    if (curList[i] !== v) {
+      try {
+        if (curList.includes(v)) mainWindow.contentView.removeChildView(v);
+        mainWindow.contentView.addChildView(v, i);
+      } catch {
+        try {
+          mainWindow.contentView.addChildView(v);
+        } catch {}
+      }
+    }
+  }
+}
+
+function updateActiveViewBounds() {
+  syncContentViews();
+}
+
+function showOverlay(mode, bounds, renderPayload, focusOverlay = false) {
+  if (!overlayView || !overlayReady || !mainWindow || mainWindow.isDestroyed()) return;
+  overlayState = {
+    mode,
+    x: bounds.x || 0,
+    y: bounds.y || 0,
+    width: bounds.width || 360,
+    height: bounds.height || 140,
+    maxHeight: bounds.maxHeight || 520
+  };
+  syncContentViews();
+  overlayView.webContents.send('overlay:render', {
+    mode,
+    theme: getOverlayThemePayload(),
+    ...renderPayload
   });
+  if (focusOverlay) {
+    overlayView.webContents.focus();
+  }
+}
+
+function closeTransientOverlay(refocusActivePage = false) {
+  if (!overlayState.mode) return;
+  if (overlayState.mode === 'find') return; // 浮動搜尋列僅由 Esc 或關閉鈕關閉
+  if (omniboxSession.debounceTimer) {
+    clearTimeout(omniboxSession.debounceTimer);
+    omniboxSession.debounceTimer = null;
+  }
+  if (omniboxSession.liveReq) {
+    try { omniboxSession.liveReq.destroy(); } catch {}
+    omniboxSession.liveReq = null;
+  }
+  overlayState.mode = null;
+  if (findState.open && !isHtmlFullscreen) {
+    const [w] = mainWindow ? mainWindow.getContentSize() : [1200];
+    const panelW = activePanel ? getSidePanelWidth() : 0;
+    const fb = computeFindOverlayBounds(w, getTopBarHeight(), panelW);
+    showOverlay('find', fb, { findState, focusInput: false }, false);
+  } else {
+    syncContentViews();
+  }
+  if (refocusActivePage) {
+    const tab = activeTabId ? tabs.get(activeTabId) : null;
+    if (tab && tab.view && !tab.view.webContents.isDestroyed()) {
+      tab.view.webContents.focus();
+    }
+  }
 }
 
 function sendState() {
@@ -506,6 +761,7 @@ function sendState() {
     (d) => d.getState() === 'progressing'
   ).length;
   const sleepingCount = Array.from(tabs.values()).filter((t) => t.isSleeping).length;
+  const splitVisible = isSplitModeVisible();
 
   mainWindow.webContents.send('browser:state', {
     tabs: Array.from(tabs.values()).map((t) => ({
@@ -522,11 +778,23 @@ function sendState() {
       isAudible: Boolean(t.isAudible),
       isMuted: Boolean(t.isMuted),
       forceDark: Boolean(t.forceDark),
-      mobileMode: Boolean(t.mobileMode)
+      mobileMode: Boolean(t.mobileMode),
+      inSplit: Boolean(splitPair && (t.id === splitPair.leftId || t.id === splitPair.rightId))
     })),
     tabGroups: Array.from(tabGroups.values()),
     activeTabId,
+    splitView: splitPair
+      ? {
+          active: splitVisible,
+          leftId: splitPair.leftId,
+          rightId: splitPair.rightId,
+          ratio: splitPair.ratio,
+          focusedSide: activeTabId === splitPair.rightId ? 'right' : 'left'
+        }
+      : null,
     activePanel,
+    sidePanelWidth: settings.sidePanelWidth || 360,
+    toolbarButtons: settings.toolbarButtons,
     theme: settings.theme,
     themePreset: settings.themePreset,
     accentColor: settings.accentColor,
@@ -571,6 +839,23 @@ function sendState() {
     adblock: adBlocker.getState(),
     userDataDir: USER_DATA_DIR
   });
+
+  // 若下載彈出層或縮放彈出層正在開啟，同步即時進度／數值
+  if (overlayReady && overlayView && !overlayView.webContents.isDestroyed()) {
+    if (overlayState.mode === 'downloads') {
+      overlayView.webContents.send('overlay:render', {
+        mode: 'downloads',
+        theme: getOverlayThemePayload(),
+        downloads: store.getDownloads().slice(0, 8)
+      });
+    } else if (overlayState.mode === 'zoom') {
+      overlayView.webContents.send('overlay:render', {
+        mode: 'zoom',
+        theme: getOverlayThemePayload(),
+        zoomFactor: activeTab ? activeTab.zoomFactor || 1 : 1
+      });
+    }
+  }
 }
 
 function scheduleStateUpdate() {
@@ -579,6 +864,491 @@ function scheduleStateUpdate() {
     stateThrottleTimer = null;
     sendState();
   }, 220);
+}
+
+// ==========================================
+// 2.8 Omnibox 智慧建議、即時運算與線上搜尋自動完成
+// ==========================================
+function tryEvalMathExpression(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s.length > 64) return null;
+  if (!/^[0-9+\-*/%^().\s]+$/.test(s)) return null;
+  if (!/[+\-*/%^]/.test(s.replace(/^-/, ''))) return null;
+  // 排除純日期或 IP 格式（如 2026-12-30 或 192.168.1.1）
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s) || /^(\d+\.){2,}\d+$/.test(s)) return null;
+
+  // 簡易安全遞迴下降算術解析器（完全不使用 eval / Function）
+  const tokens = s.match(/\d+(?:\.\d+)?|[+\-*/%^()]/g);
+  if (!tokens || tokens.join('') !== s.replace(/\s+/g, '')) return null;
+  let pos = 0;
+
+  function parseExpr() {
+    let val = parseTerm();
+    while (pos < tokens.length && (tokens[pos] === '+' || tokens[pos] === '-')) {
+      const op = tokens[pos++];
+      const right = parseTerm();
+      val = op === '+' ? val + right : val - right;
+    }
+    return val;
+  }
+  function parseTerm() {
+    let val = parsePower();
+    while (pos < tokens.length && (tokens[pos] === '*' || tokens[pos] === '/' || tokens[pos] === '%')) {
+      const op = tokens[pos++];
+      const right = parsePower();
+      if ((op === '/' || op === '%') && right === 0) return NaN;
+      val = op === '*' ? val * right : op === '/' ? val / right : val % right;
+    }
+    return val;
+  }
+  function parsePower() {
+    let base = parseUnary();
+    if (pos < tokens.length && tokens[pos] === '^') {
+      pos++;
+      const exp = parsePower();
+      base = Math.pow(base, exp);
+    }
+    return base;
+  }
+  function parseUnary() {
+    if (tokens[pos] === '+') { pos++; return parseUnary(); }
+    if (tokens[pos] === '-') { pos++; return -parseUnary(); }
+    if (tokens[pos] === '(') {
+      pos++;
+      const v = parseExpr();
+      if (tokens[pos] !== ')') return NaN;
+      pos++;
+      return v;
+    }
+    const n = Number(tokens[pos++]);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  try {
+    const result = parseExpr();
+    if (pos !== tokens.length || !Number.isFinite(result)) return null;
+    const rounded = Number(result.toPrecision(12));
+    return String(rounded);
+  } catch {
+    return null;
+  }
+}
+
+function buildLocalOmniboxSuggestions(rawText, liveSearchPhrases = []) {
+  const q = String(rawText || '').trim();
+  const qLower = q.toLowerCase();
+  const settings = store.getSettings();
+  const engineObj = (settings.searchEngines && settings.searchEngines[settings.searchEngine]) || { name: 'Google' };
+  const engineName = engineObj.name || 'Google';
+  const items = [];
+  const usedUrls = new Set();
+
+  if (q) {
+    const isUrl = looksLikeDirectUrl(q);
+    const directTarget = normalizeUrl(q);
+    items.push({
+      kind: isUrl ? 'url' : 'search',
+      title: q,
+      subtitle: isUrl ? `前往 ${directTarget}` : `使用 ${engineName} 搜尋`,
+      value: q,
+      url: directTarget,
+      icon: isUrl ? 'globe' : 'search',
+      badge: isUrl ? '直接前往' : `${engineName} 搜尋`
+    });
+    if (isUrl) usedUrls.add(directTarget.replace(/\/$/, '').toLowerCase());
+
+    const calcVal = tryEvalMathExpression(q);
+    if (calcVal !== null && calcVal !== q) {
+      items.push({
+        kind: 'calc',
+        title: `= ${calcVal}`,
+        subtitle: `${q} 的計算結果（點擊或按 Enter 複製到剪貼簿）`,
+        calcResult: calcVal,
+        value: calcVal,
+        icon: 'calc',
+        badge: '複製結果'
+      });
+    }
+  }
+
+  // 1. 匹配已開啟的分頁（支援一鍵「切換分頁」）
+  for (const t of tabs.values()) {
+    if (t.id === activeTabId || !t.url || t.url === 'chrome://newtab') continue;
+    const hay = `${t.title || ''} ${t.url || ''}`.toLowerCase();
+    if (q ? !hay.includes(qLower) : items.length >= 3) continue;
+    items.push({
+      kind: 'tab',
+      tabId: t.id,
+      title: t.title || t.url,
+      subtitle: t.url,
+      value: t.url,
+      url: t.url,
+      favicon: t.favicon || '',
+      icon: 'tab',
+      badge: '切換分頁'
+    });
+    usedUrls.add(t.url.replace(/\/$/, '').toLowerCase());
+    if (items.length >= 5) break;
+  }
+
+  // 2. 匹配內建系統頁與指令
+  if (q) {
+    for (const ic of INTERNAL_COMMAND_SUGGESTIONS) {
+      if (ic.route.includes(qLower) || ic.title.toLowerCase().includes(qLower) || ic.keywords.includes(qLower)) {
+        if (usedUrls.has(ic.route)) continue;
+        usedUrls.add(ic.route);
+        items.push({
+          kind: 'url',
+          title: ic.title,
+          subtitle: ic.route,
+          value: ic.route,
+          url: ic.route,
+          icon: 'cmd',
+          badge: 'Portolan 系統頁'
+        });
+        if (items.length >= 7) break;
+      }
+    }
+  }
+
+  // 3. 匹配書籤與歷史紀錄
+  const localMatches = store.searchLocalSuggestions(q, q ? 6 : 5);
+  for (const lm of localMatches) {
+    const key = (lm.url || '').replace(/\/$/, '').toLowerCase();
+    if (usedUrls.has(key)) continue;
+    usedUrls.add(key);
+    items.push({
+      ...lm,
+      value: lm.url
+    });
+    if (items.length >= 8) break;
+  }
+
+  // 4. 線上搜尋引擎即時自動完成詞彙
+  for (const phrase of liveSearchPhrases) {
+    const p = String(phrase || '').trim();
+    if (!p || p.toLowerCase() === qLower) continue;
+    if (items.some((x) => x.kind === 'search' && x.title.toLowerCase() === p.toLowerCase())) continue;
+    items.push({
+      kind: 'search',
+      title: p,
+      subtitle: `${engineName} 搜尋建議`,
+      value: p,
+      url: store.getSearchUrl(p),
+      icon: 'search',
+      badge: ''
+    });
+    if (items.length >= 10) break;
+  }
+
+  return { items: items.slice(0, 10), engineName };
+}
+
+function fetchSearchAutocomplete(query, engineKey, onResult) {
+  if (omniboxSession.liveReq) {
+    try { omniboxSession.liveReq.destroy(); } catch {}
+    omniboxSession.liveReq = null;
+  }
+  const encoded = encodeURIComponent(query);
+  const endpoint =
+    engineKey === 'duckduckgo'
+      ? `https://duckduckgo.com/ac/?q=${encoded}&type=list`
+      : engineKey === 'bing'
+        ? `https://api.bing.com/osjson.aspx?query=${encoded}`
+        : `https://suggestqueries.google.com/complete/search?client=firefox&hl=zh-TW&q=${encoded}`;
+
+  const req = https.get(
+    endpoint,
+    { headers: { 'User-Agent': CLEAN_CHROME_UA, Accept: 'application/json' } },
+    (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        return onResult([]);
+      }
+      const chunks = [];
+      let total = 0;
+      res.on('data', (c) => {
+        total += c.length;
+        if (total < 64 * 1024) chunks.push(c);
+      });
+      res.on('end', () => {
+        try {
+          const text = Buffer.concat(chunks).toString('utf-8');
+          const parsed = JSON.parse(text);
+          // OpenSearch JSON 格式: [query, ["sug1", "sug2", ...]] 或 DDG [{phrase: "..."}]
+          if (Array.isArray(parsed) && Array.isArray(parsed[1])) {
+            return onResult(parsed[1].filter((x) => typeof x === 'string').slice(0, 5));
+          }
+          if (Array.isArray(parsed) && parsed[0] && typeof parsed[0].phrase === 'string') {
+            return onResult(parsed.map((x) => x.phrase).filter(Boolean).slice(0, 5));
+          }
+        } catch {}
+        onResult([]);
+      });
+    }
+  );
+  req.on('error', () => onResult([]));
+  req.setTimeout(1500, () => {
+    req.destroy();
+    onResult([]);
+  });
+  omniboxSession.liveReq = req;
+}
+
+function handleOmniboxInput({ text, rect, forceOpen = false }) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const raw = String(text ?? '');
+  omniboxSession.rawQuery = raw;
+  if (rect && typeof rect.left === 'number') omniboxSession.rect = rect;
+
+  if (!raw.trim() && !forceOpen) {
+    if (overlayState.mode === 'omnibox') closeTransientOverlay(false);
+    return;
+  }
+
+  const { items, engineName } = buildLocalOmniboxSuggestions(raw, []);
+  omniboxSession.items = items;
+  omniboxSession.selectedIndex = 0;
+
+  if (items.length === 0) {
+    if (overlayState.mode === 'omnibox') closeTransientOverlay(false);
+    return;
+  }
+
+  const r = omniboxSession.rect || { left: 140, bottom: 84, width: 620 };
+  const bounds = {
+    x: Math.round(r.left - 12),
+    y: Math.round(r.bottom - 2),
+    width: Math.max(360, Math.round(r.width + 24)),
+    height: Math.min(460, items.length * 40 + 58),
+    maxHeight: 470
+  };
+  showOverlay('omnibox', bounds, { items, selectedIndex: 0, engineName }, false);
+
+  // 啟動防抖線上搜尋建議（無痕模式或輸入完整網址時自動停用，保護隱私）
+  if (omniboxSession.debounceTimer) {
+    clearTimeout(omniboxSession.debounceTimer);
+    omniboxSession.debounceTimer = null;
+  }
+  const activeTab = activeTabId ? tabs.get(activeTabId) : null;
+  const settings = store.getSettings();
+  const trimmed = raw.trim();
+  if (
+    trimmed.length >= 1 &&
+    settings.searchSuggestions !== false &&
+    !(activeTab && activeTab.isIncognito) &&
+    !/^[a-z]+:\/\//i.test(trimmed)
+  ) {
+    omniboxSession.debounceTimer = setTimeout(() => {
+      omniboxSession.debounceTimer = null;
+      fetchSearchAutocomplete(trimmed, settings.searchEngine, (phrases) => {
+        if (overlayState.mode !== 'omnibox' || omniboxSession.rawQuery !== raw || phrases.length === 0) return;
+        const merged = buildLocalOmniboxSuggestions(raw, phrases);
+        omniboxSession.items = merged.items;
+        if (omniboxSession.selectedIndex >= merged.items.length) {
+          omniboxSession.selectedIndex = 0;
+        }
+        showOverlay(
+          'omnibox',
+          {
+            ...bounds,
+            height: Math.min(460, merged.items.length * 40 + 58)
+          },
+          {
+            items: merged.items,
+            selectedIndex: omniboxSession.selectedIndex,
+            engineName: merged.engineName
+          },
+          false
+        );
+      });
+    }, 120);
+  }
+}
+
+function executeOmniboxItem(item, openInNewTab = false) {
+  closeTransientOverlay(false);
+  if (!item) return;
+
+  if (item.kind === 'calc' && item.calcResult) {
+    clipboard.writeText(String(item.calcResult));
+    showShellToast(`已複製計算結果：${item.calcResult}`);
+    return;
+  }
+
+  if (item.kind === 'tab' && item.tabId && tabs.has(item.tabId) && !openInNewTab) {
+    switchTab(item.tabId);
+    return;
+  }
+
+  const target = item.value || item.url || '';
+  if (!target) return;
+  const activeTab = activeTabId ? tabs.get(activeTabId) : null;
+  if (openInNewTab || !activeTab) {
+    createTab(target, true, {
+      incognito: activeTab ? activeTab.isIncognito : false,
+      adjacentToTabId: activeTabId,
+      openerTabId: activeTabId
+    });
+  } else {
+    navigateTab(activeTab, target);
+  }
+}
+
+// ==========================================
+// 2.9 全域指令面板與分頁快搜 (Ctrl+K / Ctrl+Shift+A)
+// ==========================================
+function getBrowserCommandsList() {
+  const settings = store.getSettings();
+  const activeTab = activeTabId ? tabs.get(activeTabId) : null;
+  return [
+    { id: 'new-tab', title: '新增分頁', desc: '開啟新的空白分頁', shortcut: 'Ctrl+T', keywords: 'new tab 新增分頁', featured: true },
+    { id: 'new-incognito', title: '新增無痕隱私分頁', desc: '不留下瀏覽紀錄與 Cookie', shortcut: 'Ctrl+Shift+N', keywords: 'incognito private 無痕 隱私', featured: true },
+    {
+      id: 'split-toggle',
+      title: splitPair ? '關閉雙分頁並排分割畫面' : '開啟雙分頁並排分割畫面 (Split View)',
+      desc: '在同一個視窗左右並排同時操作兩個分頁',
+      shortcut: 'Alt+Shift+S',
+      keywords: 'split view dual 並排 分割 雙畫面',
+      icon: 'split',
+      featured: true
+    },
+    { id: 'pip', title: '切換影片子母畫面 (Picture-in-Picture)', desc: '將目前頁面的影片浮動置頂播放', shortcut: 'Alt+P', keywords: 'pip video 子母畫面 浮動影片', featured: true },
+    { id: 'translate-page', title: '翻譯目前網頁（Google 翻譯）', desc: '將外語網頁翻譯為繁體中文', keywords: 'translate 翻譯 中文', featured: true },
+    { id: 'reopen-closed', title: '重新開啟剛關閉的分頁', desc: `目前可還原 ${closedTabsStack.length} 個分頁`, shortcut: 'Ctrl+Shift+T', keywords: 'reopen undo 重開 還原關閉' },
+    { id: 'sleep-background', title: '休眠所有背景分頁（一鍵釋放記憶體）', desc: '保留分頁標題但釋放背景網頁佔用的 RAM', keywords: 'sleep memory ram 休眠 省記憶體 釋放', featured: true },
+    { id: 'force-dark', title: activeTab && activeTab.forceDark ? '關閉此頁強制深色模式' : '開啟此頁強制深色模式', desc: '將亮色網頁反轉為護眼深色呈現', keywords: 'dark mode 深色 護眼 夜間' },
+    { id: 'screenshot-copy', title: '畫面截圖（複製到剪貼簿）', desc: '擷取目前網頁可視範圍', keywords: 'screenshot capture 截圖 剪貼簿' },
+    { id: 'screenshot-save', title: '畫面截圖（儲存 PNG 檔案）', desc: '儲存至下載資料夾', shortcut: 'Ctrl+Shift+S', keywords: 'screenshot save 截圖 存檔' },
+    { id: 'export-pdf', title: '將網頁另存為 PDF', desc: '完整匯出背景與排版', shortcut: 'Ctrl+Shift+P', keywords: 'pdf export print 匯出 列印' },
+    { id: 'toggle-pin', title: activeTab && activeTab.pinned ? '取消釘選目前分頁' : '釘選目前分頁', desc: '固定於分頁列最左側', keywords: 'pin tab 釘選 固定' },
+    { id: 'toggle-mute-all', title: '靜音所有正在播放音訊的分頁', desc: '一鍵安靜所有發聲分頁', keywords: 'mute audio sound 靜音 聲音' },
+    { id: 'toggle-bm-bar', title: settings.showBookmarksBar ? '隱藏書籤列' : '顯示書籤列', shortcut: 'Ctrl+Shift+B', keywords: 'bookmarks bar 書籤列' },
+    { id: 'toggle-tab-pos', title: settings.tabBarPosition === 'bottom' ? '將分頁列移回視窗頂部' : '將分頁列移至視窗底部', keywords: 'tab bar top bottom 分頁列 置底 置頂' },
+    { id: 'open-notes', title: '開啟隨身筆記本（側邊欄）', desc: '記錄靈感與網頁摘錄', keywords: 'notes 筆記 側邊欄' },
+    { id: 'open-reading', title: '開啟稍後閱讀清單（側邊欄）', keywords: 'reading list 閱讀清單' },
+    { id: 'open-bookmarks', title: '開啟書籤管理員', shortcut: 'Ctrl+Shift+O', keywords: 'bookmarks manager 書籤管理' },
+    { id: 'open-history', title: '開啟瀏覽紀錄', shortcut: 'Ctrl+H', keywords: 'history 歷史紀錄' },
+    { id: 'open-downloads', title: '開啟下載項目管理', shortcut: 'Ctrl+J', keywords: 'downloads 下載管理' },
+    { id: 'open-settings', title: '開啟 Portolan 設定', shortcut: 'Ctrl+,', keywords: 'settings preferences 設定' },
+    { id: 'devtools', title: '開啟／關閉開發者工具', shortcut: 'F12', keywords: 'devtools inspect 開發者工具 檢查' }
+  ];
+}
+
+function openCommandPalette(subMode = '') {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const [width] = mainWindow.getContentSize();
+  const pw = Math.min(604, Math.max(360, width - 32));
+  const folderMap = new Map(store.getFolders().map((f) => [f.id, f.title]));
+
+  showOverlay(
+    'palette',
+    {
+      x: Math.round((width - pw) / 2),
+      y: Math.max(46, getTopBarHeight() + 8),
+      width: pw,
+      height: 452,
+      maxHeight: 490
+    },
+    {
+      subMode,
+      activeTabId,
+      tabs: Array.from(tabs.values()).map((t) => ({
+        id: t.id,
+        title: t.title || '新分頁',
+        url: t.url,
+        favicon: t.favicon || '',
+        pinned: Boolean(t.pinned),
+        isIncognito: Boolean(t.isIncognito),
+        isSleeping: Boolean(t.isSleeping),
+        isAudible: Boolean(t.isAudible),
+        isMuted: Boolean(t.isMuted)
+      })),
+      closedTabs: [...closedTabsStack]
+        .map((ct, idx) => ({ ...ct, stackIndex: idx }))
+        .reverse(),
+      bookmarks: store
+        .getBookmarks()
+        .filter((b) => b.type !== 'folder' && b.url)
+        .map((b) => ({
+          id: b.id,
+          title: b.title,
+          url: b.url,
+          favicon: b.favicon || '',
+          folderName: b.parentId && folderMap.has(b.parentId) ? folderMap.get(b.parentId) : ''
+        })),
+      commands: getBrowserCommandsList()
+    },
+    true
+  );
+}
+
+function sleepAllBackgroundTabs() {
+  let count = 0;
+  for (const tab of tabs.values()) {
+    if (tab.id === activeTabId || tab.isSleeping || !tab.view) continue;
+    if (splitPair && (tab.id === splitPair.leftId || tab.id === splitPair.rightId)) continue;
+    if (tab.isAudible && !tab.isMuted) continue; // 不中斷正在播放音樂的背景分頁
+    try {
+      tab.view.webContents.close();
+    } catch {}
+    tab.view = null;
+    tab.isSleeping = true;
+    tab.isLoading = false;
+    tab.isAudible = false;
+    count += 1;
+  }
+  showShellToast(count > 0 ? `已休眠 ${count} 個背景分頁並釋放記憶體` : '目前沒有可休眠的背景分頁');
+  sendState();
+}
+
+function executeBrowserCommand(cmdId) {
+  switch (cmdId) {
+    case 'new-tab': createTab('chrome://newtab', true, { focusOmnibox: true }); break;
+    case 'new-incognito': createTab('chrome://newtab', true, { incognito: true, focusOmnibox: true }); break;
+    case 'split-toggle':
+      if (splitPair) closeSplitView();
+      else setTimeout(() => openCommandPalette('split'), 20);
+      break;
+    case 'pip': togglePictureInPictureActiveTab(); break;
+    case 'translate-page': translateActiveTab(); break;
+    case 'reopen-closed': reopenClosedTab(); break;
+    case 'sleep-background': sleepAllBackgroundTabs(); break;
+    case 'force-dark': toggleForceDarkActiveTab(); break;
+    case 'screenshot-copy': captureActiveTab('copy'); break;
+    case 'screenshot-save': captureActiveTab('save'); break;
+    case 'export-pdf': exportActiveTabToPdf(); break;
+    case 'toggle-pin': if (activeTabId) togglePinTab(activeTabId); break;
+    case 'toggle-mute-all': {
+      let mutedAny = false;
+      for (const t of tabs.values()) {
+        if (t.isAudible && !t.isMuted) {
+          t.isMuted = true;
+          if (t.view && !t.view.webContents.isDestroyed()) t.view.webContents.setAudioMuted(true);
+          mutedAny = true;
+        }
+      }
+      showShellToast(mutedAny ? '已將所有播放中的分頁靜音' : '目前沒有發聲中的分頁');
+      sendState();
+      break;
+    }
+    case 'toggle-bm-bar': toggleBookmarksBar(); break;
+    case 'toggle-tab-pos': {
+      const next = store.getSettings().tabBarPosition === 'bottom' ? 'top' : 'bottom';
+      store.updateSettings({ tabBarPosition: next });
+      applyNativeTheme();
+      syncContentViews();
+      sendState();
+      break;
+    }
+    case 'open-notes': togglePanel('notes'); break;
+    case 'open-reading': togglePanel('reading'); break;
+    case 'open-bookmarks': openInternalPage('bookmarks'); break;
+    case 'open-history': openInternalPage('history'); break;
+    case 'open-downloads': openInternalPage('downloads'); break;
+    case 'open-settings': openInternalPage('settings'); break;
+    case 'devtools': toggleDevToolsForActiveTab(); break;
+  }
 }
 
 // ==========================================
@@ -628,7 +1398,6 @@ function setupPermissionHandler(ses, isIncognito = false) {
     return store.getSitePermission(origin, permission);
   };
 
-  // 網站透過 navigator.permissions.query() 查詢時也回傳已記住的決定
   ses.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
     if (AUTO_ALLOW.has(permission)) return true;
     const url = (webContents && webContents.getURL()) || requestingOrigin || '';
@@ -654,7 +1423,6 @@ function setupPermissionHandler(ses, isIncognito = false) {
 
     if (!mainWindow || mainWindow.isDestroyed()) return callback(false);
 
-    // 合併同網域＋同權限的併發請求，避免連續跳出多個提示
     if (
       activePermissionPrompt &&
       activePermissionPrompt.origin === origin &&
@@ -693,6 +1461,100 @@ function attachPrivacyHeaders(ses) {
     }
     callback({ requestHeaders: headers });
   });
+}
+
+// ==========================================
+// 3.5 友善內建網頁載入失敗頁 HTML 產生器
+// ==========================================
+function buildFriendlyErrorHtml(targetUrl, errorCode, errorDesc) {
+  const settings = store.getSettings();
+  const isLight = resolveEffectiveMode(settings) === 'light';
+  const bg = isLight ? '#f8fafc' : '#1b1c1f';
+  const card = isLight ? '#ffffff' : '#25262a';
+  const text = isLight ? '#1e293b' : '#e8eaed';
+  const sub = isLight ? '#64748b' : '#9aa0a6';
+  const border = isLight ? '#e2e8f0' : '#3c4043';
+  const accent = isLight ? '#0b57d0' : '#a8c7fa';
+  const accentInk = isLight ? '#ffffff' : '#062e6f';
+
+  const codeNum = Number(errorCode);
+  let heading = '無法連上這個網站';
+  let detail = '請檢查網址是否拼寫正確，或確認目前的網路連線狀態。';
+  if (codeNum === -105) {
+    heading = '找不到此網站的伺服器位址 (DNS)';
+    detail = '網域名稱可能拼寫錯誤，或目前無法連線至 DNS 伺服器。';
+  } else if (codeNum === -102) {
+    heading = '伺服器拒絕了連線請求';
+    detail = '若這是本機開發伺服器（如 localhost），請確認服務已啟動。';
+  } else if (codeNum === -106) {
+    heading = '目前沒有網際網路連線';
+    detail = '請檢查 Wi-Fi、網路線或代理伺服器設定後再試一次。';
+  } else if (codeNum === -118 || codeNum === -7) {
+    heading = '連線逾時，伺服器回應時間過長';
+    detail = '目標網站目前可能過於忙碌或暫時無法連線。';
+  } else if (codeNum <= -200 && codeNum >= -299) {
+    heading = '此連線的安全性憑證無效 (SSL/TLS)';
+    detail = '為保護您的資料安全，Portolan 已攔截異常的加密連線。';
+  }
+
+  const esc = (s) =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  const searchUrl = store.getSearchUrl(targetUrl);
+
+  return `<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>無法開啟頁面</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, "Microsoft JhengHei", sans-serif;
+    background: ${bg}; color: ${text};
+    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+  }
+  .box {
+    max-width: 540px; width: 100%; background: ${card}; border: 1px solid ${border};
+    border-radius: 16px; padding: 32px; box-shadow: 0 12px 32px rgba(0,0,0,0.14);
+  }
+  .icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    background: rgba(242, 139, 130, 0.16); color: #ea4335; margin-bottom: 18px; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 10px; line-height: 1.35; }
+  p { font-size: 13.5px; color: ${sub}; line-height: 1.6; margin-bottom: 14px; }
+  .url-chip {
+    font-family: Consolas, monospace; font-size: 12px; padding: 8px 12px; border-radius: 8px;
+    background: ${bg}; border: 1px solid ${border}; color: ${sub}; word-break: break-all; margin-bottom: 20px;
+  }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  a.btn {
+    height: 36px; padding: 0 18px; border-radius: 18px; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600; border: 1px solid ${border}; color: ${text};
+  }
+  a.btn.primary { background: ${accent}; border-color: ${accent}; color: ${accentInk}; }
+  .code { margin-top: 18px; font-family: Consolas, monospace; font-size: 11.5px; color: ${sub}; opacity: 0.75; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="icon">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    </div>
+    <h1>${esc(heading)}</h1>
+    <p>${esc(detail)}</p>
+    <div class="url-chip">${esc(targetUrl)}</div>
+    <div class="btns">
+      <a class="btn primary" href="${esc(targetUrl)}">重新載入 (Ctrl+R)</a>
+      <a class="btn" href="${esc(searchUrl)}">改用搜尋引擎尋找</a>
+    </div>
+    <div class="code">${esc(errorDesc || 'ERR_FAILED')} (${esc(errorCode)})</div>
+  </div>
+</body>
+</html>`;
 }
 
 // ==========================================
@@ -735,6 +1597,9 @@ function buildViewForTab(tab, isInternal) {
   });
 
   const wc = view.webContents;
+  try {
+    wc.setVisualZoomLevelLimits(1, 3);
+  } catch {}
   if (tab.mobileMode && !isInternal) {
     wc.setUserAgent(MOBILE_USER_AGENT);
   }
@@ -743,12 +1608,31 @@ function buildViewForTab(tab, isInternal) {
   }
   attachShortcuts(wc);
 
+  // 點擊網頁內容時：自動收起暫態彈出選單；若在並排分割模式則自動切換焦點至該側分頁！
+  wc.on('focus', () => {
+    if (overlayState.mode && overlayState.mode !== 'find') {
+      closeTransientOverlay(false);
+    }
+    if (splitPair && (tab.id === splitPair.leftId || tab.id === splitPair.rightId) && activeTabId !== tab.id) {
+      activeTabId = tab.id;
+      sendState();
+    }
+  });
+
+  // 支援滑鼠側鍵（上一頁／下一頁）在網頁視圖上直接生效
+  wc.on('before-mouse-event', (event, mouse) => {
+    if (mouse.type === 'mouseDown' && (mouse.button === 'back' || mouse.button === 'forward')) {
+      event.preventDefault();
+      if (mouse.button === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+      if (mouse.button === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+    }
+  });
+
   wc.setWindowOpenHandler(({ url: popupUrl, disposition, features }) => {
     if (/^(mailto|tel):/i.test(popupUrl)) {
       shell.openExternal(popupUrl).catch(() => {});
       return { action: 'deny' };
     }
-    // 保留 OAuth 登入與互動式彈窗的 window.opener 連結（例如 Google 登入、GitHub 授權彈窗）
     const isPopupFeatures = typeof features === 'string' && /(width|height)\s*=/i.test(features);
     const isAuthPopup = /^https:\/\/(accounts\.google\.com|login\.microsoftonline\.com|appleid\.apple\.com|github\.com\/login\/oauth|challenges\.cloudflare\.com)/i.test(
       popupUrl || ''
@@ -770,7 +1654,12 @@ function buildViewForTab(tab, isInternal) {
       };
     }
     const switchToNew = disposition !== 'background-tab';
-    createTab(popupUrl, switchToNew, { incognito: tab.isIncognito });
+    createTab(popupUrl, switchToNew, {
+      incognito: tab.isIncognito,
+      adjacentToTabId: tab.id,
+      openerTabId: tab.id,
+      groupId: tab.groupId || null
+    });
     return { action: 'deny' };
   });
 
@@ -797,7 +1686,6 @@ function buildViewForTab(tab, isInternal) {
 
   wc.on('context-menu', (_e, params) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    // 書籤管理頁與新分頁的非編輯區域交由內頁精準右鍵選單處理，避免重複彈出
     if (
       tab.isInternal &&
       (tab.url === 'chrome://bookmarks' || tab.url === 'chrome://newtab') &&
@@ -809,23 +1697,43 @@ function buildViewForTab(tab, isInternal) {
     const template = [];
     if (params.linkURL) {
       template.push(
-        { label: '在新分頁開啟連結', click: () => createTab(params.linkURL, true, { incognito: tab.isIncognito }) },
-        { label: '在背景分頁開啟連結', click: () => createTab(params.linkURL, false, { incognito: tab.isIncognito }) },
-        { label: '在無痕分頁開啟連結', click: () => createTab(params.linkURL, true, { incognito: true }) },
+        {
+          label: '在新分頁開啟連結',
+          click: () => createTab(params.linkURL, true, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id, groupId: tab.groupId })
+        },
+        {
+          label: '在背景分頁開啟連結',
+          click: () => createTab(params.linkURL, false, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id, groupId: tab.groupId })
+        },
+        {
+          label: '在右側並排開啟連結（分割畫面）',
+          click: () => openUrlInRightSplit(params.linkURL, tab.id)
+        },
+        {
+          label: '在無痕分頁開啟連結',
+          click: () => createTab(params.linkURL, true, { incognito: true })
+        },
         { label: '複製連結網址', click: () => clipboard.writeText(params.linkURL) },
         { type: 'separator' }
       );
     }
     if (params.mediaType === 'image' && params.srcURL) {
       template.push(
-        { label: '在新分頁開啟圖片', click: () => createTab(params.srcURL, true, { incognito: tab.isIncognito }) },
+        { label: '在新分頁開啟圖片', click: () => createTab(params.srcURL, true, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id }) },
         { label: '複製圖片', click: () => wc.copyImageAt(params.x, params.y) },
         { label: '複製圖片位址', click: () => clipboard.writeText(params.srcURL) },
         { label: '另存圖片...', click: () => wc.downloadURL(params.srcURL) },
         { type: 'separator' }
       );
     }
+    if (params.mediaType === 'video') {
+      template.push(
+        { label: '切換子母畫面播放 (PiP)', click: () => togglePictureInPictureOnTab(tab) },
+        { type: 'separator' }
+      );
+    }
     if (params.isEditable) {
+      const clipText = (clipboard.readText() || '').trim();
       template.push(
         { role: 'undo', label: '復原' },
         { role: 'redo', label: '重做' },
@@ -833,15 +1741,39 @@ function buildViewForTab(tab, isInternal) {
         { role: 'cut', label: '剪下' },
         { role: 'copy', label: '複製' },
         { role: 'paste', label: '貼上' },
+        { role: 'pasteAndMatchStyle', label: '貼上為純文字', enabled: Boolean(clipText) },
         { role: 'selectAll', label: '全選' },
         { type: 'separator' }
       );
     } else if (params.selectionText) {
+      const sel = params.selectionText.trim();
+      const shortSel = `${sel.slice(0, 18)}${sel.length > 18 ? '…' : ''}`;
+      template.push({ role: 'copy', label: '複製' });
+      if (!params.linkURL && looksLikeDirectUrl(sel)) {
+        template.push({
+          label: `前往網址「${shortSel}」`,
+          click: () => createTab(sel, true, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id })
+        });
+      }
       template.push(
-        { role: 'copy', label: '複製' },
         {
-          label: `搜尋「${params.selectionText.slice(0, 18)}${params.selectionText.length > 18 ? '…' : ''}」`,
-          click: () => createTab(store.getSearchUrl(params.selectionText), true, { incognito: tab.isIncognito })
+          label: `搜尋「${shortSel}」`,
+          click: () => createTab(store.getSearchUrl(sel), true, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id })
+        },
+        {
+          label: `翻譯選取文字（「${shortSel}」）`,
+          click: () => {
+            const trUrl = `https://translate.google.com/?sl=auto&tl=zh-TW&text=${encodeURIComponent(sel)}&op=translate`;
+            createTab(trUrl, true, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id });
+          }
+        },
+        {
+          label: '摘錄選取文字至隨身筆記',
+          click: () => {
+            store.appendNoteSnippet(sel, tab.title || '', tab.url || '');
+            showShellToast('已摘錄選取文字至隨身筆記本');
+            sendState();
+          }
         },
         { type: 'separator' }
       );
@@ -850,9 +1782,20 @@ function buildViewForTab(tab, isInternal) {
     template.push(
       { label: '上一頁', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
       { label: '下一頁', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
-      { label: '重新載入', click: () => wc.reload() },
+      { label: '重新載入', click: () => reloadTab(tab, false) },
       { type: 'separator' },
-      { label: '加入閱讀清單', enabled: !tab.isInternal, click: addActiveTabToReadingList },
+      { label: '翻譯此網頁（繁體中文）', enabled: !tab.isInternal && /^https?:\/\//i.test(tab.url || ''), click: () => translateTab(tab) },
+      { label: '開啟影片子母畫面 (PiP)', enabled: !tab.isInternal, click: () => togglePictureInPictureOnTab(tab) },
+      { label: '加入閱讀清單', enabled: !tab.isInternal, click: () => addTabToReadingList(tab) },
+      {
+        label: '複製標題與網址 (Markdown)',
+        enabled: !tab.isInternal,
+        click: () => {
+          clipboard.writeText(`[${tab.title || tab.url}](${tab.url})`);
+          showShellToast('已複製 Markdown 連結');
+        }
+      },
+      { type: 'separator' },
       { label: '畫面截圖（複製到剪貼簿）', click: () => captureActiveTab('copy') },
       { label: '另存為 PDF...', click: exportActiveTabToPdf },
       { label: '列印...', click: () => wc.print() },
@@ -868,6 +1811,9 @@ function buildViewForTab(tab, isInternal) {
     if (tab.id !== activeTabId) return;
     findState.activeMatch = result.activeMatchOrdinal || 0;
     findState.totalMatches = result.matches || 0;
+    if (overlayReady && overlayView && overlayState.mode === 'find') {
+      overlayView.webContents.send('overlay:find-update', findState);
+    }
     sendState();
   });
 
@@ -894,12 +1840,12 @@ function buildViewForTab(tab, isInternal) {
 
   wc.on('zoom-changed', (_e, zoomDirection) => {
     if (!tabs.has(tab.id)) return;
-    adjustZoom(zoomDirection === 'in' ? 0.1 : -0.1);
+    stepZoomOnTab(tab, zoomDirection === 'in' ? 1 : -1);
   });
 
   wc.on('did-start-navigation', (_e, newUrl, isInPlace, isMainFrame) => {
     if (!tabs.has(tab.id)) return;
-    if (isMainFrame && !isInPlace) {
+    if (isMainFrame && !isInPlace && !isErrorPageUrl(newUrl)) {
       const prevOrigin = getOrigin(tab.url);
       const nextOrigin = getOrigin(newUrl);
       if (prevOrigin && nextOrigin && prevOrigin !== nextOrigin) {
@@ -914,6 +1860,7 @@ function buildViewForTab(tab, isInternal) {
 
   wc.on('page-title-updated', (_e, title) => {
     if (!tabs.has(tab.id)) return;
+    if (isErrorPageUrl(wc.getURL())) return;
     tab.title = title;
     if (!tab.isInternal && !tab.isIncognito) {
       store.updateLatestHistoryMeta(tab.url, { title });
@@ -935,6 +1882,17 @@ function buildViewForTab(tab, isInternal) {
 
   const handleNavigated = (_e, newUrl) => {
     if (!tabs.has(tab.id)) return;
+    if (isErrorPageUrl(newUrl)) {
+      try {
+        const u = new URL(newUrl);
+        const orig = u.searchParams.get('url');
+        if (orig) tab.url = orig;
+      } catch {}
+      tab.title = '無法開啟頁面';
+      sendState();
+      return;
+    }
+
     const internalRoute = parseInternalRoute(newUrl);
     if (internalRoute) {
       tab.url = `chrome://${internalRoute}`;
@@ -942,6 +1900,14 @@ function buildViewForTab(tab, isInternal) {
     } else {
       const urlChanged = tab.url !== newUrl;
       tab.url = newUrl;
+      const host = getHostname(newUrl);
+      if (host) {
+        const savedZoom = store.getHostZoom(host);
+        if (Math.abs((wc.getZoomFactor() || 1) - savedZoom) > 0.01) {
+          wc.setZoomFactor(savedZoom);
+        }
+        tab.zoomFactor = savedZoom;
+      }
       if (!tab.isIncognito) {
         store.recordVisit({ url: newUrl, title: urlChanged ? '' : tab.title, favicon: tab.favicon });
       }
@@ -976,6 +1942,10 @@ function buildViewForTab(tab, isInternal) {
   wc.on('did-stop-loading', () => {
     if (!tabs.has(tab.id)) return;
     tab.isLoading = false;
+    if (isErrorPageUrl(wc.getURL())) {
+      sendState();
+      return;
+    }
     tab.zoomFactor = Number((wc.getZoomFactor() || 1).toFixed(2));
     const internalRoute = parseInternalRoute(tab.url);
     tab.title = internalRoute ? INTERNAL_ROUTES[internalRoute] : wc.getTitle() || tab.url;
@@ -987,11 +1957,15 @@ function buildViewForTab(tab, isInternal) {
 
   wc.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!tabs.has(tab.id) || !isMainFrame || errorCode === -3) return;
+    if (isErrorPageUrl(validatedURL)) return;
     tab.isLoading = false;
-    if (!tab.title || tab.title === '載入中...') {
-      tab.title = validatedURL || tab.url || '載入失敗';
+    const failedTarget = validatedURL || tab.url || '';
+    tab.url = failedTarget;
+    tab.title = '無法開啟頁面';
+    if (failedTarget && !wc.isDestroyed()) {
+      const errUrl = `${ERROR_PAGE_PREFIX}load?url=${encodeURIComponent(failedTarget)}&code=${encodeURIComponent(String(errorCode))}&desc=${encodeURIComponent(errorDescription || '')}`;
+      wc.loadURL(errUrl).catch(() => {});
     }
-    console.warn(`頁面載入失敗 (${errorCode} ${errorDescription}): ${validatedURL}`);
     sendState();
   });
 
@@ -1014,6 +1988,10 @@ function wakeTabIfSleeping(tab) {
 function sleepTab(tabId) {
   const tab = tabs.get(tabId);
   if (!tab || tab.id === activeTabId || tab.isSleeping || !tab.view) return;
+  if (splitPair && (tab.id === splitPair.leftId || tab.id === splitPair.rightId)) {
+    showShellToast('並排顯示中的分頁無法休眠');
+    return;
+  }
   try {
     tab.view.webContents.close();
   } catch {}
@@ -1050,13 +2028,6 @@ function navigateTab(tab, rawInput) {
 
   if (tab.isInternal !== needsInternal || !tab.view) {
     const oldView = tab.view;
-    const wasActive = activeTabId === tab.id;
-    if (wasActive && oldView && mainWindow && !mainWindow.isDestroyed()) {
-      try {
-        mainWindow.contentView.removeChildView(oldView);
-      } catch {}
-    }
-
     tab.isInternal = needsInternal;
     tab.favicon = '';
     tab.blockedCount = 0;
@@ -1065,10 +2036,7 @@ function navigateTab(tab, rawInput) {
     tab._darkCssKey = null;
     tab.view = buildViewForTab(tab, needsInternal);
 
-    if (wasActive && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.contentView.addChildView(tab.view);
-      updateActiveViewBounds();
-    }
+    syncContentViews();
     if (oldView) {
       try {
         oldView.webContents.close();
@@ -1084,6 +2052,12 @@ function navigateTab(tab, rawInput) {
       .loadURL(`${INTERNAL_HTML_URL}#${internalInfo.route}${internalInfo.query}`)
       .catch(() => {});
   } else {
+    const host = getHostname(normalized);
+    if (host) {
+      const savedZoom = store.getHostZoom(host);
+      tab.zoomFactor = savedZoom;
+      tab.view.webContents.setZoomFactor(savedZoom);
+    }
     tab.view.webContents.loadURL(normalized).catch((err) => {
       if (!/ERR_ABORTED/i.test(err.message)) {
         console.error('載入網址失敗:', err.message);
@@ -1091,16 +2065,44 @@ function navigateTab(tab, rawInput) {
     });
   }
   if (activeTabId === tab.id && !tab.view.webContents.isDestroyed()) {
-    tab.view.webContents.focus();
+    if (internalInfo && internalInfo.route === 'newtab') {
+      focusOmnibox();
+    } else {
+      tab.view.webContents.focus();
+    }
   }
   scheduleSessionSave();
   sendState();
+}
+
+function insertTabAdjacent(newTab, anchorTabId, openerTabId) {
+  const entries = Array.from(tabs.entries());
+  let anchorIdx = entries.findIndex(([id]) => id === anchorTabId);
+  if (anchorIdx < 0) {
+    tabs.set(newTab.id, newTab);
+    return;
+  }
+  // 像 Chrome 一樣：若已從同一個 opener 連續開了幾個子分頁，排在該串子分頁緊接後方
+  if (openerTabId) {
+    while (
+      anchorIdx + 1 < entries.length &&
+      entries[anchorIdx + 1][1].openerTabId === openerTabId &&
+      !entries[anchorIdx + 1][1].pinned
+    ) {
+      anchorIdx += 1;
+    }
+  }
+  entries.splice(anchorIdx + 1, 0, [newTab.id, newTab]);
+  tabs.clear();
+  for (const [k, v] of entries) tabs.set(k, v);
 }
 
 function createTab(targetUrl, switchTo = true, options = {}) {
   const normalized = normalizeUrl(targetUrl || 'chrome://newtab');
   const internalInfo = parseInternalRouteInfo(normalized);
   const isInternal = Boolean(internalInfo);
+  const host = !isInternal ? getHostname(normalized) : '';
+  const initialZoom = host ? store.getHostZoom(host) : 1;
 
   const id = nextTabId++;
   const tab = {
@@ -1111,20 +2113,35 @@ function createTab(targetUrl, switchTo = true, options = {}) {
     isSleeping: false,
     title: internalInfo ? INTERNAL_ROUTES[internalInfo.route] : '載入中...',
     url: internalInfo ? `chrome://${internalInfo.route}` : normalized,
-    favicon: '',
+    favicon: options.favicon || '',
     isLoading: true,
     blockedCount: 0,
     pinned: Boolean(options.pinned),
     groupId: options.groupId || null,
+    openerTabId: options.openerTabId || null,
     isAudible: false,
     isMuted: false,
     forceDark: false,
     mobileMode: false,
     _darkCssKey: null,
-    zoomFactor: 1
+    zoomFactor: initialZoom
   };
   tab.view = buildViewForTab(tab, isInternal);
-  tabs.set(id, tab);
+  if (initialZoom !== 1) {
+    tab.view.webContents.setZoomFactor(initialZoom);
+  }
+
+  const placeAdjacent =
+    !tab.pinned &&
+    options.adjacentToTabId &&
+    tabs.has(options.adjacentToTabId) &&
+    store.getSettings().openLinksNextToActive !== false;
+
+  if (placeAdjacent) {
+    insertTabAdjacent(tab, options.adjacentToTabId, options.openerTabId);
+  } else {
+    tabs.set(id, tab);
+  }
   if (tab.pinned) normalizeTabOrder();
 
   const loadTarget = internalInfo
@@ -1138,7 +2155,11 @@ function createTab(targetUrl, switchTo = true, options = {}) {
 
   scheduleSessionSave();
   if (switchTo) {
-    switchTab(id);
+    const shouldFocusOmni =
+      options.focusOmnibox !== undefined
+        ? Boolean(options.focusOmnibox)
+        : Boolean(internalInfo && internalInfo.route === 'newtab');
+    switchTab(id, { focusOmnibox: shouldFocusOmni });
   } else {
     sendState();
   }
@@ -1165,20 +2186,34 @@ function pruneEmptyGroups() {
   }
 }
 
-function createGroupWithTab(tabId, colorKey = 'blue') {
+function createGroupWithTab(tabId, colorKey = 'blue', customTitle = '') {
   const tab = tabs.get(tabId);
-  if (!tab || tab.pinned) return;
+  if (!tab || tab.pinned) return null;
   const colorMeta = GROUP_COLORS[colorKey] || GROUP_COLORS.blue;
   const gid = makeId('grp');
   tabGroups.set(gid, {
     id: gid,
-    title: colorMeta.label,
+    title: customTitle.trim() || colorMeta.label,
     color: colorKey,
     hex: colorMeta.hex,
     collapsed: false
   });
   tab.groupId = gid;
   sendState();
+  return gid;
+}
+
+function openTabGroupEditorPopover(groupId, pos) {
+  const grp = tabGroups.get(groupId);
+  if (!grp) return;
+  const anchorX = pos && typeof pos.x === 'number' ? pos.x - 16 : 80;
+  const anchorY = pos && typeof pos.y === 'number' ? pos.y : getTopBarHeight() + 4;
+  showOverlay(
+    'tab-group-edit',
+    { x: anchorX, y: anchorY, width: 324, height: 210, maxHeight: 260 },
+    { groupId: grp.id, title: grp.title, color: grp.color, colors: GROUP_COLORS },
+    true
+  );
 }
 
 function assignTabToGroup(tabId, groupId) {
@@ -1211,6 +2246,120 @@ function closeGroupTabs(groupId) {
   sendState();
 }
 
+// ==========================================
+// 4.5 雙分頁並排分割畫面 (Split View)
+// ==========================================
+function enterSplitViewWithTab(rightTabId) {
+  if (!activeTabId || !tabs.has(activeTabId) || !tabs.has(rightTabId) || activeTabId === rightTabId) return;
+  const leftId = splitPair && (activeTabId === splitPair.leftId || activeTabId === splitPair.rightId)
+    ? splitPair.leftId
+    : activeTabId;
+  if (leftId === rightTabId) return;
+
+  splitPair = {
+    leftId,
+    rightId,
+    ratio: splitPair ? splitPair.ratio : 0.5
+  };
+
+  // 將右側並排分頁移動至左側分頁緊鄰位置，使分頁列視覺對應清晰直覺
+  const leftTab = tabs.get(leftId);
+  const rightTab = tabs.get(rightId);
+  if (leftTab && rightTab && Boolean(leftTab.pinned) === Boolean(rightTab.pinned)) {
+    reorderTabs(rightId, leftId, true);
+  }
+  activeTabId = rightId;
+  syncContentViews();
+  if (rightTab && rightTab.view && !rightTab.view.webContents.isDestroyed()) {
+    rightTab.view.webContents.focus();
+  }
+  showShellToast('已開啟雙分頁並排檢視（拖曳中央分隔線可調整比例）');
+  sendState();
+}
+
+function openUrlInRightSplit(rawUrl, baseLeftId = null) {
+  const leftId = baseLeftId && tabs.has(baseLeftId) ? baseLeftId : activeTabId;
+  if (!leftId || !tabs.has(leftId)) return;
+  const leftTab = tabs.get(leftId);
+  const newId = createTab(rawUrl || 'chrome://newtab', false, {
+    incognito: leftTab ? leftTab.isIncognito : false,
+    adjacentToTabId: leftId,
+    openerTabId: leftId,
+    groupId: leftTab ? leftTab.groupId : null
+  });
+  activeTabId = leftId;
+  enterSplitViewWithTab(newId);
+}
+
+function swapSplitPanes() {
+  if (!splitPair) return;
+  const { leftId, rightId, ratio } = splitPair;
+  splitPair = { leftId: rightId, rightId: leftId, ratio: Number((1 - ratio).toFixed(3)) };
+  const lTab = tabs.get(splitPair.leftId);
+  const rTab = tabs.get(splitPair.rightId);
+  if (lTab && rTab && Boolean(lTab.pinned) === Boolean(rTab.pinned)) {
+    reorderTabs(splitPair.rightId, splitPair.leftId, true);
+  }
+  syncContentViews();
+  sendState();
+}
+
+function closeSplitView() {
+  if (!splitPair) return;
+  splitPair = null;
+  syncContentViews();
+  showShellToast('已結束並排檢視');
+  sendState();
+}
+
+function openSplitControlMenu(pos) {
+  if (!splitPair) {
+    openCommandPalette('split');
+    return;
+  }
+  const otherTabs = Array.from(tabs.values()).filter(
+    (t) => t.id !== splitPair.leftId && t.id !== splitPair.rightId
+  );
+  const template = [
+    { label: '雙分頁並排檢視運作中', enabled: false },
+    { type: 'separator' },
+    { label: '左右畫面對調', click: swapSplitPanes },
+    {
+      label: '重設為 50% / 50% 等寬',
+      click: () => {
+        if (splitPair) {
+          splitPair.ratio = 0.5;
+          syncContentViews();
+          sendState();
+        }
+      }
+    },
+    {
+      label: '更換右側並排分頁...',
+      click: () => openCommandPalette('split')
+    }
+  ];
+  if (otherTabs.length > 0) {
+    template.push({
+      label: '快速切換右側分頁',
+      submenu: otherTabs.slice(0, 15).map((t) => ({
+        label: (t.title || t.url || '分頁').slice(0, 42),
+        click: () => {
+          splitPair.rightId = t.id;
+          activeTabId = t.id;
+          syncContentViews();
+          sendState();
+        }
+      }))
+    });
+  }
+  template.push(
+    { type: 'separator' },
+    { label: '結束並排分割檢視 (Alt+Shift+S)', click: closeSplitView }
+  );
+  popupAt(template, pos);
+}
+
 function reorderTabs(draggedId, targetId, insertAfter = false) {
   if (!tabs.has(draggedId)) return;
   const dragged = tabs.get(draggedId);
@@ -1218,7 +2367,6 @@ function reorderTabs(draggedId, targetId, insertAfter = false) {
   const fromIdx = entries.findIndex(([id]) => id === draggedId);
   if (fromIdx < 0) return;
 
-  // 若 targetId 為空，移動至同分區（釘選／一般）最末尾
   if (!targetId) {
     const [moved] = entries.splice(fromIdx, 1);
     if (dragged.pinned) {
@@ -1292,20 +2440,19 @@ function openInternalPage(route, query = '') {
   return createTab(fullTarget, true);
 }
 
-function switchTab(id) {
+function switchTab(id, opts = {}) {
   if (!mainWindow || mainWindow.isDestroyed() || !tabs.has(id)) return;
   if (isHtmlFullscreen) isHtmlFullscreen = false;
 
-  if (activeTabId && tabs.has(activeTabId)) {
+  if (overlayState.mode && overlayState.mode !== 'find') {
+    overlayState.mode = null;
+  }
+
+  if (activeTabId && tabs.has(activeTabId) && activeTabId !== id) {
     const prevTab = tabs.get(activeTabId);
-    if (prevTab.view) {
-      if (findState.open && !prevTab.view.webContents.isDestroyed()) {
-        try {
-          prevTab.view.webContents.stopFindInPage('clearSelection');
-        } catch {}
-      }
+    if (prevTab.view && findState.open && !prevTab.view.webContents.isDestroyed()) {
       try {
-        mainWindow.contentView.removeChildView(prevTab.view);
+        prevTab.view.webContents.stopFindInPage('clearSelection');
       } catch {}
     }
   }
@@ -1319,13 +2466,14 @@ function switchTab(id) {
     tabGroups.get(nextTab.groupId).collapsed = false;
   }
 
-  mainWindow.contentView.addChildView(nextTab.view);
-  updateActiveViewBounds();
+  syncContentViews();
   mainWindow.webContents.send('ui:hover-url', '');
 
-  if (findState.open && findState.query) {
-    runFindInPage(findState.query, true, false);
-  } else if (!nextTab.view.webContents.isDestroyed()) {
+  if (opts.focusOmnibox) {
+    focusOmnibox();
+  } else if (findState.open && findState.query) {
+    runFindInPage(findState.query, true, false, findState.matchCase);
+  } else if (nextTab.view && !nextTab.view.webContents.isDestroyed()) {
     nextTab.view.webContents.focus();
   }
   scheduleSessionSave();
@@ -1339,20 +2487,27 @@ function closeTab(id) {
   const closedIdx = allIds.indexOf(id);
 
   if (!tab.isIncognito && tab.url && tab.url !== 'chrome://newtab') {
-    closedTabsStack.push(tab.url);
-    if (closedTabsStack.length > 25) closedTabsStack.shift();
+    closedTabsStack.push({
+      url: tab.url,
+      title: tab.title || tab.url,
+      favicon: tab.favicon || '',
+      pinned: Boolean(tab.pinned)
+    });
+    if (closedTabsStack.length > 30) closedTabsStack.shift();
   }
 
-  if (activeTabId === id && mainWindow && !mainWindow.isDestroyed()) {
-    if (isHtmlFullscreen) isHtmlFullscreen = false;
-    if (tab.view) {
-      try {
-        mainWindow.contentView.removeChildView(tab.view);
-      } catch {}
-    }
+  let splitSurvivorId = null;
+  if (splitPair && (splitPair.leftId === id || splitPair.rightId === id)) {
+    splitSurvivorId = splitPair.leftId === id ? splitPair.rightId : splitPair.leftId;
+    splitPair = null;
   }
 
   if (tab.view) {
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.contentView.removeChildView(tab.view);
+      }
+    } catch {}
     try {
       tab.view.webContents.close();
     } catch {}
@@ -1363,28 +2518,115 @@ function closeTab(id) {
 
   if (tabs.size === 0) {
     activeTabId = null;
-    createTab('chrome://newtab', true);
+    createTab('chrome://newtab', true, { focusOmnibox: true });
     return;
   }
 
   if (activeTabId === id) {
-    const remainingIds = Array.from(tabs.keys());
-    const nextIdx = Math.min(closedIdx, remainingIds.length - 1);
-    switchTab(remainingIds[nextIdx]);
+    if (isHtmlFullscreen) isHtmlFullscreen = false;
+    if (splitSurvivorId && tabs.has(splitSurvivorId)) {
+      switchTab(splitSurvivorId);
+    } else if (tab.openerTabId && tabs.has(tab.openerTabId)) {
+      switchTab(tab.openerTabId);
+    } else {
+      const remainingIds = Array.from(tabs.keys());
+      const nextIdx = Math.min(closedIdx, remainingIds.length - 1);
+      switchTab(remainingIds[nextIdx]);
+    }
   } else {
+    syncContentViews();
     scheduleSessionSave();
     sendState();
   }
 }
 
-function reopenClosedTab() {
-  const url = closedTabsStack.pop();
-  if (url) createTab(url, true);
+function reopenClosedTab(specificStackIndex = null) {
+  if (closedTabsStack.length === 0) return;
+  let entry;
+  if (typeof specificStackIndex === 'number' && closedTabsStack[specificStackIndex]) {
+    [entry] = closedTabsStack.splice(specificStackIndex, 1);
+  } else {
+    entry = closedTabsStack.pop();
+  }
+  if (!entry) return;
+  const url = typeof entry === 'string' ? entry : entry.url;
+  const pinned = typeof entry === 'object' ? Boolean(entry.pinned) : false;
+  if (url) createTab(url, true, { pinned, focusOmnibox: false });
 }
 
 // ==========================================
-// 5. 進階瀏覽器動作（截圖、PDF、強制深色、行動版 UA、閱讀清單）
+// 5. 進階瀏覽器動作（截圖、PDF、PiP 子母畫面、翻譯、強制深色、行動版 UA）
 // ==========================================
+async function togglePictureInPictureOnTab(tab) {
+  if (!tab || tab.isInternal || !tab.view || tab.view.webContents.isDestroyed()) {
+    showShellToast('此頁面不支援影片子母畫面');
+    return;
+  }
+  try {
+    const status = await tab.view.webContents.executeJavaScript(
+      `(async () => {
+        if (document.pictureInPictureElement) {
+          await document.exitPictureInPicture();
+          return 'exited';
+        }
+        const videos = Array.from(document.querySelectorAll('video')).filter(v => v.readyState >= 1);
+        if (videos.length === 0) return 'no-video';
+        videos.sort((a, b) => {
+          const aPlaying = !a.paused && !a.ended ? 1 : 0;
+          const bPlaying = !b.paused && !b.ended ? 1 : 0;
+          if (aPlaying !== bPlaying) return bPlaying - aPlaying;
+          return (b.videoWidth * b.videoHeight) - (a.videoWidth * a.videoHeight);
+        });
+        const target = videos[0];
+        if (target.hasAttribute('disablepictureinpicture')) {
+          target.removeAttribute('disablepictureinpicture');
+        }
+        await target.requestPictureInPicture();
+        return 'entered';
+      })()`,
+      true
+    );
+    if (status === 'entered') showShellToast('已開啟影片子母畫面 (PiP)');
+    else if (status === 'exited') showShellToast('已退出子母畫面');
+    else showShellToast('此頁面目前沒有可播放的影片元素');
+  } catch (err) {
+    showShellToast('無法啟動子母畫面（請先點擊網頁影片播放後再試）', true);
+  }
+}
+
+function togglePictureInPictureActiveTab() {
+  togglePictureInPictureOnTab(tabs.get(activeTabId));
+}
+
+function translateTab(tab) {
+  if (!tab || tab.isInternal || !/^https?:\/\//i.test(tab.url || '')) {
+    showShellToast('僅支援翻譯一般 HTTP/HTTPS 外部網頁');
+    return;
+  }
+  // 若已在 Google Translate 代理頁則還原原網址
+  try {
+    const u = new URL(tab.url);
+    if (u.hostname.endsWith('translate.goog') || (u.hostname === 'translate.google.com' && u.searchParams.get('u'))) {
+      const orig = u.searchParams.get('u');
+      if (orig) {
+        navigateTab(tab, orig);
+        return;
+      }
+    }
+  } catch {}
+  const trUrl = `https://translate.google.com/translate?sl=auto&tl=zh-TW&u=${encodeURIComponent(tab.url)}`;
+  createTab(trUrl, true, {
+    incognito: tab.isIncognito,
+    adjacentToTabId: tab.id,
+    openerTabId: tab.id,
+    groupId: tab.groupId
+  });
+}
+
+function translateActiveTab() {
+  translateTab(tabs.get(activeTabId));
+}
+
 async function captureActiveTab(mode = 'copy') {
   const tab = tabs.get(activeTabId);
   if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
@@ -1461,23 +2703,30 @@ function toggleMobileModeActiveTab() {
   } else {
     wc.setUserAgent(session.defaultSession.getUserAgent());
   }
-  wc.reload();
+  reloadTab(tab, false);
   showShellToast(tab.mobileMode ? '已切換為行動版檢視並重新載入' : '已恢復桌面版檢視並重新載入');
   sendState();
 }
 
-function addActiveTabToReadingList() {
-  const tab = tabs.get(activeTabId);
+function addTabToReadingList(tab) {
   if (!tab || !tab.url || tab.url.startsWith('chrome://')) return;
   store.addReadingItem({ title: tab.title || tab.url, url: tab.url, favicon: tab.favicon || '' });
   showShellToast('已加入稍後閱讀清單');
   sendState();
 }
 
+function addActiveTabToReadingList() {
+  addTabToReadingList(tabs.get(activeTabId));
+}
+
 function viewSourceOfActiveTab() {
   const tab = tabs.get(activeTabId);
   if (!tab || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('view-source:')) return;
-  createTab(`view-source:${tab.url}`, true, { incognito: tab.isIncognito });
+  createTab(`view-source:${tab.url}`, true, {
+    incognito: tab.isIncognito,
+    adjacentToTabId: tab.id,
+    openerTabId: tab.id
+  });
 }
 
 function copyActiveUrl() {
@@ -1488,21 +2737,24 @@ function copyActiveUrl() {
 }
 
 // ==========================================
-// 6. 頁面內搜尋 (Ctrl+F) 與共用快捷操作
+// 6. 浮動頁面內搜尋 (Ctrl+F)、書籤即時編輯卡 (Ctrl+D) 與快捷操作
 // ==========================================
 function openFindBar() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   findState.open = true;
-  updateActiveViewBounds();
+  const [width] = mainWindow.getContentSize();
+  const panelWidth = activePanel ? getSidePanelWidth() : 0;
+  const fb = computeFindOverlayBounds(width, getTopBarHeight(), panelWidth);
+  showOverlay('find', fb, { findState, focusInput: true }, true);
   sendState();
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.focus();
-    mainWindow.webContents.send('ui:focus-find');
-  }
 }
 
 function closeFindBar() {
   if (!findState.open) return;
-  findState = { open: false, query: '', activeMatch: 0, totalMatches: 0 };
+  findState = { open: false, query: '', activeMatch: 0, totalMatches: 0, matchCase: false };
+  if (overlayState.mode === 'find') {
+    overlayState.mode = null;
+  }
   const tab = tabs.get(activeTabId);
   if (tab && tab.view && !tab.view.webContents.isDestroyed()) {
     try {
@@ -1510,31 +2762,107 @@ function closeFindBar() {
     } catch {}
     tab.view.webContents.focus();
   }
-  updateActiveViewBounds();
+  syncContentViews();
   sendState();
 }
 
-function runFindInPage(query, forward = true, findNext = false) {
+function runFindInPage(query, forward = true, findNext = false, matchCase = findState.matchCase) {
   const tab = tabs.get(activeTabId);
   findState.query = query || '';
+  findState.matchCase = Boolean(matchCase);
   if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
   if (!findState.query) {
     findState.activeMatch = 0;
     findState.totalMatches = 0;
     tab.view.webContents.stopFindInPage('clearSelection');
+    if (overlayReady && overlayView && overlayState.mode === 'find') {
+      overlayView.webContents.send('overlay:find-update', findState);
+    }
     sendState();
     return;
   }
-  tab.view.webContents.findInPage(findState.query, { forward, findNext });
+  tab.view.webContents.findInPage(findState.query, {
+    forward,
+    findNext,
+    matchCase: findState.matchCase
+  });
+}
+
+function openBookmarkEditorPopover({ id = '', itemType = 'bookmark', title = '', url = '', parentId = '', favicon = '', isNew = false, justAdded = false }, pos = null) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const [winW] = mainWindow.getContentSize();
+  const cardW = 356;
+  const anchorX = pos && typeof pos.x === 'number'
+    ? Math.min(winW - cardW - 8, Math.max(8, pos.x - cardW + 44))
+    : Math.max(8, winW - (activePanel ? getSidePanelWidth() : 0) - cardW - 90);
+  const anchorY = pos && typeof pos.y === 'number'
+    ? pos.y
+    : (store.getSettings().tabBarPosition === 'bottom' ? 0 : TAB_BAR_HEIGHT) + NAV_BAR_HEIGHT - 2;
+
+  showOverlay(
+    'bookmark-edit',
+    { x: anchorX, y: anchorY, width: cardW, height: itemType === 'folder' ? 236 : 292, maxHeight: 370 },
+    {
+      id,
+      itemType,
+      title,
+      url,
+      parentId,
+      favicon,
+      isNew,
+      justAdded,
+      folders: store.getFolders()
+    },
+    true
+  );
+}
+
+// 點擊星號或按 Ctrl+D：未收藏時立即收藏並彈出編輯卡選資料夾；已收藏時彈出編輯卡而非誤刪！
+function handleStarBookmarkAction(pos = null) {
+  const tab = tabs.get(activeTabId);
+  if (!tab || !tab.url || tab.url.startsWith('chrome://')) return;
+  const existing = store.getBookmarks().find((b) => b.type !== 'folder' && b.url === tab.url);
+  if (existing) {
+    openBookmarkEditorPopover(
+      {
+        id: existing.id,
+        itemType: 'bookmark',
+        title: existing.title,
+        url: existing.url,
+        parentId: existing.parentId || '',
+        favicon: existing.favicon || tab.favicon || '',
+        isNew: false,
+        justAdded: false
+      },
+      pos
+    );
+    return;
+  }
+  const created = store.addBookmark({
+    title: tab.title || tab.url,
+    url: tab.url,
+    favicon: tab.favicon || '',
+    parentId: ''
+  });
+  broadcastInternal({ type: 'bookmarks' });
+  sendState();
+  openBookmarkEditorPopover(
+    {
+      id: created.id,
+      itemType: 'bookmark',
+      title: created.title,
+      url: created.url,
+      parentId: created.parentId || '',
+      favicon: created.favicon || '',
+      isNew: false,
+      justAdded: true
+    },
+    pos
+  );
 }
 
 function toggleBookmarkForActiveTab() {
-  const tab = tabs.get(activeTabId);
-  if (!tab || !tab.url || tab.url.startsWith('chrome://')) return;
-  const added = store.toggleBookmarkByUrl(tab.title || tab.url, tab.url, tab.favicon || '');
-  broadcastInternal({ type: 'bookmarks' });
-  showShellToast(added ? '已將此分頁加入書籤' : '已從書籤移除此分頁');
-  sendState();
+  handleStarBookmarkAction(null);
 }
 
 function toggleBookmarksBar() {
@@ -1545,6 +2873,7 @@ function toggleBookmarksBar() {
 }
 
 function togglePanel(panelName) {
+  closeTransientOverlay(false);
   activePanel = !panelName || activePanel === panelName ? null : panelName;
   updateActiveViewBounds();
   sendState();
@@ -1552,34 +2881,95 @@ function togglePanel(panelName) {
 
 function focusOmnibox() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (overlayState.mode && overlayState.mode !== 'find' && overlayState.mode !== 'omnibox') {
+    closeTransientOverlay(false);
+  }
   mainWindow.webContents.focus();
   mainWindow.webContents.send('ui:focus-omnibox');
+}
+
+function reloadTab(tab, ignoreCache = false) {
+  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
+  const wc = tab.view.webContents;
+  if (isErrorPageUrl(wc.getURL()) && tab.url) {
+    navigateTab(tab, tab.url);
+    return;
+  }
+  if (ignoreCache) wc.reloadIgnoringCache();
+  else wc.reload();
 }
 
 function reloadOrStopActiveTab() {
   const tab = tabs.get(activeTabId);
   if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
   if (tab.isLoading) tab.view.webContents.stop();
-  else tab.view.webContents.reload();
+  else reloadTab(tab, false);
 }
 
 function reloadActiveTab(ignoreCache = false) {
-  const tab = tabs.get(activeTabId);
+  reloadTab(tabs.get(activeTabId), ignoreCache);
+}
+
+function stepZoomOnTab(tab, direction) {
   if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
-  if (ignoreCache) tab.view.webContents.reloadIgnoringCache();
-  else tab.view.webContents.reload();
+  const wc = tab.view.webContents;
+  let next = 1;
+  if (direction !== 0) {
+    const cur = wc.getZoomFactor() || 1;
+    let nearestIdx = 0;
+    let bestDiff = Infinity;
+    ZOOM_LEVELS.forEach((z, idx) => {
+      const d = Math.abs(z - cur);
+      if (d < bestDiff) {
+        bestDiff = d;
+        nearestIdx = idx;
+      }
+    });
+    const nextIdx = Math.min(ZOOM_LEVELS.length - 1, Math.max(0, nearestIdx + (direction > 0 ? 1 : -1)));
+    next = ZOOM_LEVELS[nextIdx];
+  }
+  wc.setZoomFactor(next);
+  tab.zoomFactor = next;
+  const host = getHostname(tab.url);
+  if (host) {
+    store.setHostZoom(host, next);
+  }
+  sendState();
 }
 
 function adjustZoom(delta) {
   const tab = tabs.get(activeTabId);
-  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
-  const wc = tab.view.webContents;
-  const next = delta === 0
-    ? 1
-    : Math.min(3, Math.max(0.25, Number((wc.getZoomFactor() + delta).toFixed(2))));
-  wc.setZoomFactor(next);
-  tab.zoomFactor = next;
-  sendState();
+  if (!tab) return;
+  if (delta === 0) stepZoomOnTab(tab, 0);
+  else stepZoomOnTab(tab, delta > 0 ? 1 : -1);
+}
+
+function openZoomPopover(pos) {
+  const tab = tabs.get(activeTabId);
+  if (!tab || !mainWindow || mainWindow.isDestroyed()) return;
+  const [winW] = mainWindow.getContentSize();
+  const w = 264;
+  const x = pos && typeof pos.x === 'number' ? Math.min(winW - w - 8, Math.max(8, pos.x - w + 40)) : winW - 360;
+  const y = pos && typeof pos.y === 'number' ? pos.y : getTopBarHeight() - 2;
+  showOverlay('zoom', { x, y, width: w, height: 74, maxHeight: 90 }, { zoomFactor: tab.zoomFactor || 1 }, false);
+}
+
+function openDownloadsPopover(pos) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (overlayState.mode === 'downloads') {
+    closeTransientOverlay(true);
+    return;
+  }
+  const [winW] = mainWindow.getContentSize();
+  const w = 386;
+  const x = pos && typeof pos.x === 'number' ? Math.min(winW - w - 8, Math.max(8, pos.x - w + 36)) : winW - w - 16;
+  const y = pos && typeof pos.y === 'number' ? pos.y : getTopBarHeight() - 2;
+  showOverlay(
+    'downloads',
+    { x, y, width: w, height: 280, maxHeight: 390 },
+    { downloads: store.getDownloads().slice(0, 8) },
+    true
+  );
 }
 
 function toggleDevToolsForActiveTab() {
@@ -1610,8 +3000,26 @@ function attachShortcuts(wc) {
     const key = (input.key || '').toLowerCase();
     const mod = input.control || input.meta;
 
-    if (key === 'escape' && findState.open) {
-      closeFindBar();
+    if (key === 'escape') {
+      if (overlayState.mode && overlayState.mode !== 'find') {
+        closeTransientOverlay(true);
+        event.preventDefault();
+        return;
+      }
+      if (findState.open) {
+        closeFindBar();
+        event.preventDefault();
+        return;
+      }
+    }
+    if (key === 'f3' && !mod && !input.alt) {
+      if (!findState.open) openFindBar();
+      else if (findState.query) runFindInPage(findState.query, !input.shift, true, findState.matchCase);
+      event.preventDefault();
+      return;
+    }
+    if (key === 'f6' && !mod && !input.alt) {
+      focusOmnibox();
       event.preventDefault();
       return;
     }
@@ -1636,6 +3044,17 @@ function attachShortcuts(wc) {
       event.preventDefault();
       return;
     }
+    if (input.alt && !mod && input.shift && key === 's') {
+      if (splitPair) closeSplitView();
+      else openCommandPalette('split');
+      event.preventDefault();
+      return;
+    }
+    if (input.alt && !mod && !input.shift && key === 'p') {
+      togglePictureInPictureActiveTab();
+      event.preventDefault();
+      return;
+    }
     if (key === 'f5') {
       reloadActiveTab(input.control || input.shift);
       event.preventDefault();
@@ -1654,14 +3073,22 @@ function attachShortcuts(wc) {
 
     if (!mod) return;
 
-    if (key === 't' && !input.shift) {
-      createTab('chrome://newtab', true);
+    if (key === 'k' && !input.shift) {
+      if (overlayState.mode === 'palette') closeTransientOverlay(true);
+      else openCommandPalette('');
+      event.preventDefault();
+    } else if (key === 'a' && input.shift) {
+      if (overlayState.mode === 'palette') closeTransientOverlay(true);
+      else openCommandPalette('');
+      event.preventDefault();
+    } else if (key === 't' && !input.shift) {
+      createTab('chrome://newtab', true, { focusOmnibox: true });
       event.preventDefault();
     } else if (key === 't' && input.shift) {
       reopenClosedTab();
       event.preventDefault();
     } else if (key === 'n' && input.shift) {
-      createTab('chrome://newtab', true, { incognito: true });
+      createTab('chrome://newtab', true, { incognito: true, focusOmnibox: true });
       event.preventDefault();
     } else if (key === 's' && input.shift) {
       captureActiveTab('save');
@@ -1684,6 +3111,13 @@ function attachShortcuts(wc) {
     } else if (key === 'f' && !input.shift) {
       openFindBar();
       event.preventDefault();
+    } else if (key === 'g' && !input.alt) {
+      if (findState.open && findState.query) {
+        runFindInPage(findState.query, !input.shift, true, findState.matchCase);
+      } else {
+        openFindBar();
+      }
+      event.preventDefault();
     } else if (key === 'p' && !input.shift) {
       printActiveTab();
       event.preventDefault();
@@ -1703,7 +3137,7 @@ function attachShortcuts(wc) {
       reloadActiveTab(input.shift);
       event.preventDefault();
     } else if (key === 'd' && !input.shift) {
-      toggleBookmarkForActiveTab();
+      handleStarBookmarkAction(null);
       event.preventDefault();
     } else if (key === 'b' && input.shift) {
       toggleBookmarksBar();
@@ -1743,6 +3177,7 @@ function attachShortcuts(wc) {
 // ==========================================
 function popupAt(template, pos) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  closeTransientOverlay(false);
   const menu = Menu.buildFromTemplate(template);
   const opts = { window: mainWindow };
   if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
@@ -1752,27 +3187,81 @@ function popupAt(template, pos) {
   menu.popup(opts);
 }
 
-function openTabSearchMenu(pos) {
-  const items = Array.from(tabs.values()).map((t) => {
-    const tags = [
-      t.pinned ? '[釘選]' : '',
-      t.isIncognito ? '[無痕]' : '',
-      t.isSleeping ? '[休眠]' : ''
-    ].filter(Boolean).join(' ');
-    return {
-      label: `${tags ? tags + ' ' : ''}${(t.title || t.url || '新分頁').slice(0, 44)}`,
+// 右鍵或長按上一頁／下一頁：彈出此分頁完整導覽歷史堆疊
+function openNavHistoryMenu(pos) {
+  const tab = tabs.get(activeTabId);
+  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
+  const nav = tab.view.webContents.navigationHistory;
+  const entries = typeof nav.getAllEntries === 'function' ? nav.getAllEntries() : [];
+  const activeIdx = typeof nav.getActiveIndex === 'function' ? nav.getActiveIndex() : -1;
+  if (!entries.length) return;
+
+  const items = [];
+  const start = Math.max(0, activeIdx - 8);
+  const end = Math.min(entries.length - 1, activeIdx + 6);
+  for (let i = end; i >= start; i--) {
+    const e = entries[i];
+    if (!e || isErrorPageUrl(e.url)) continue;
+    const route = parseInternalRoute(e.url);
+    const label = route ? INTERNAL_ROUTES[route] : (e.title || e.url || '頁面');
+    items.push({
+      label: label.slice(0, 48),
       type: 'radio',
-      checked: t.id === activeTabId,
-      click: () => switchTab(t.id)
-    };
-  });
+      checked: i === activeIdx,
+      click: () => {
+        if (i !== activeIdx && typeof nav.goToIndex === 'function') {
+          nav.goToIndex(i);
+        }
+      }
+    });
+  }
+  if (items.length === 0) return;
   items.push(
     { type: 'separator' },
-    { label: '新增分頁 (Ctrl+T)', click: () => createTab('chrome://newtab', true) },
-    { label: '新增無痕分頁 (Ctrl+Shift+N)', click: () => createTab('chrome://newtab', true, { incognito: true }) },
-    { label: '重新開啟已關閉的分頁 (Ctrl+Shift+T)', enabled: closedTabsStack.length > 0, click: reopenClosedTab }
+    { label: '顯示完整瀏覽紀錄 (Ctrl+H)', click: () => openInternalPage('history') }
   );
   popupAt(items, pos);
+}
+
+// 右鍵導覽工具列：快速自訂要顯示哪些工具列按鈕
+function openToolbarContextMenu(pos) {
+  const s = store.getSettings();
+  const tb = s.toolbarButtons || {};
+  const toggleBtn = (key) => {
+    store.updateSettings({ toolbarButtons: { ...tb, [key]: !tb[key] } });
+    sendState();
+  };
+  popupAt(
+    [
+      { label: '自訂導覽工具列按鈕', enabled: false },
+      { type: 'separator' },
+      { label: '首頁按鈕', type: 'checkbox', checked: tb.home !== false, click: () => toggleBtn('home') },
+      { label: '並排分割檢視按鈕', type: 'checkbox', checked: tb.split !== false, click: () => toggleBtn('split') },
+      { label: '子母畫面 (PiP) 按鈕', type: 'checkbox', checked: Boolean(tb.pip), click: () => toggleBtn('pip') },
+      { label: '畫面截圖按鈕', type: 'checkbox', checked: tb.screenshot !== false, click: () => toggleBtn('screenshot') },
+      { label: '網頁強制深色按鈕', type: 'checkbox', checked: tb.darkWeb !== false, click: () => toggleBtn('darkWeb') },
+      { label: '統合側邊欄按鈕', type: 'checkbox', checked: tb.sidePanel !== false, click: () => toggleBtn('sidePanel') },
+      { label: '擴充功能按鈕', type: 'checkbox', checked: tb.extensions !== false, click: () => toggleBtn('extensions') },
+      { label: '下載項目按鈕', type: 'checkbox', checked: tb.downloads !== false, click: () => toggleBtn('downloads') },
+      { type: 'separator' },
+      { label: '顯示書籤列 (Ctrl+Shift+B)', type: 'checkbox', checked: s.showBookmarksBar, click: toggleBookmarksBar },
+      {
+        label: '顯示底部狀態列',
+        type: 'checkbox',
+        checked: s.showStatusBar,
+        click: () => {
+          store.updateSettings({ showStatusBar: !s.showStatusBar });
+          updateActiveViewBounds();
+          sendState();
+        }
+      }
+    ],
+    pos
+  );
+}
+
+function openTabSearchMenu() {
+  openCommandPalette('');
 }
 
 function openSiteInfoMenu(pos) {
@@ -1816,9 +3305,7 @@ function openSiteInfoMenu(pos) {
             adBlocker.toggleWhitelistSite(host);
             broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
             sendState();
-            if (tab && tab.view && !tab.view.webContents.isDestroyed()) {
-              tab.view.webContents.reload();
-            }
+            if (tab) reloadTab(tab, false);
           } catch {}
         }
       }
@@ -1851,6 +3338,7 @@ function openSiteInfoMenu(pos) {
 
     template.push(
       { type: 'separator' },
+      { label: '翻譯此網頁（繁體中文）', click: () => translateTab(tab) },
       {
         label: tab.forceDark ? '關閉網頁強制深色模式' : '開啟網頁強制深色模式',
         click: toggleForceDarkActiveTab
@@ -1887,20 +3375,14 @@ function openTabGroupMenu(groupId, pos) {
   if (!grp) return;
   const template = [
     { label: `群組：${grp.title}`, enabled: false },
+    {
+      label: '重新命名與更換顏色...',
+      click: () => setTimeout(() => openTabGroupEditorPopover(groupId, pos), 20)
+    },
     { label: grp.collapsed ? '展開群組分頁' : '折疊群組分頁', click: () => toggleGroupCollapsed(groupId) },
     {
-      label: '更換群組顏色',
-      submenu: Object.entries(GROUP_COLORS).map(([key, meta]) => ({
-        label: meta.label,
-        type: 'radio',
-        checked: grp.color === key,
-        click: () => {
-          grp.color = key;
-          grp.hex = meta.hex;
-          grp.title = meta.label;
-          sendState();
-        }
-      }))
+      label: '在群組內新增分頁',
+      click: () => createTab('chrome://newtab', true, { groupId, focusOmnibox: true })
     },
     { type: 'separator' },
     { label: '解散此群組', click: () => ungroupAll(groupId) },
@@ -1928,9 +3410,16 @@ function openTabContextMenu(tabId, pos) {
     }
     groupSubmenu.push({ type: 'separator' });
   }
+  groupSubmenu.push({
+    label: '建立新群組並命名...',
+    click: () => {
+      const gid = createGroupWithTab(tabId, 'blue');
+      if (gid) setTimeout(() => openTabGroupEditorPopover(gid, pos), 30);
+    }
+  });
   for (const [colorKey, meta] of Object.entries(GROUP_COLORS)) {
     groupSubmenu.push({
-      label: `建立新群組（${meta.label}）`,
+      label: `快速新群組（${meta.label}）`,
       click: () => createGroupWithTab(tabId, colorKey)
     });
   }
@@ -1941,22 +3430,45 @@ function openTabContextMenu(tabId, pos) {
     );
   }
 
+  const inThisSplit = Boolean(splitPair && (splitPair.leftId === tabId || splitPair.rightId === tabId));
+
   const template = [
+    {
+      label: '在此分頁右側新增分頁',
+      click: () => createTab('chrome://newtab', true, { adjacentToTabId: tabId, groupId: tab.groupId, focusOmnibox: true })
+    },
+    {
+      label: inThisSplit ? '結束並排分割畫面' : '將此分頁並排顯示於右側',
+      enabled: inThisSplit || tabId !== activeTabId,
+      click: () => {
+        if (inThisSplit) closeSplitView();
+        else enterSplitViewWithTab(tabId);
+      }
+    },
+    { type: 'separator' },
     {
       label: '重新載入分頁',
       click: () => {
         if (tab.isSleeping) switchTab(tabId);
-        else if (tab.view) tab.view.webContents.reload();
+        else reloadTab(tab, false);
       }
     },
-    { label: '複製分頁', click: () => createTab(tab.url, true, { incognito: tab.isIncognito }) },
+    {
+      label: '複製分頁',
+      click: () => createTab(tab.url, true, { incognito: tab.isIncognito, adjacentToTabId: tabId, openerTabId: tabId, groupId: tab.groupId })
+    },
     { label: tab.pinned ? '取消釘選分頁' : '釘選分頁', click: () => togglePinTab(tabId) },
     { label: '分頁群組', enabled: !tab.pinned, submenu: groupSubmenu },
     { label: tab.isMuted ? '取消靜音分頁' : '將分頁靜音', click: () => toggleMuteTab(tabId) },
     {
       label: tab.isSleeping ? '喚醒此分頁' : '休眠此分頁（釋放記憶體）',
-      enabled: tab.id !== activeTabId,
+      enabled: tab.id !== activeTabId && !inThisSplit,
       click: () => (tab.isSleeping ? switchTab(tabId) : sleepTab(tabId))
+    },
+    {
+      label: '休眠所有其他背景分頁',
+      enabled: tabs.size > 1,
+      click: sleepAllBackgroundTabs
     },
     { type: 'separator' },
     { label: '關閉分頁', click: () => closeTab(tabId) },
@@ -1976,7 +3488,7 @@ function openTabContextMenu(tabId, pos) {
         for (const oid of rightIds) closeTab(oid);
       }
     },
-    { label: '重新開啟已關閉的分頁', enabled: closedTabsStack.length > 0, click: reopenClosedTab }
+    { label: '重新開啟已關閉的分頁 (Ctrl+Shift+T)', enabled: closedTabsStack.length > 0, click: () => reopenClosedTab() }
   ];
   popupAt(template, pos);
 }
@@ -2000,14 +3512,13 @@ function openAllBookmarksInFolder(folderId, incognito = false) {
 const faviconMemCache = new Map();
 
 function createSolidFolderIcon() {
-  // 16x16 精緻資料夾單色圖示（透過原始 RGBA Buffer 建立，跨平台無相依且立即可用）
   const w = 16;
   const h = 16;
   const buf = Buffer.alloc(w * h * 4, 0);
   const paint = (x, y, r, g, b, a = 255) => {
     if (x < 0 || x >= w || y < 0 || y >= h) return;
     const i = (y * w + x) * 4;
-    buf[i] = b;     // BGRA on Windows Electron createFromBitmap
+    buf[i] = b;
     buf[i + 1] = g;
     buf[i + 2] = r;
     buf[i + 3] = a;
@@ -2103,7 +3614,6 @@ async function resolveBookmarkMenuIcon(item, allowNetworkFetch = true) {
     return faviconMemCache.get(cacheKey);
   }
 
-  // 1. 優先讀取 data:image/ 內嵌圖示
   if (item.favicon && /^data:image\/(png|jpe?g|bmp|ico|x-icon)/i.test(item.favicon)) {
     try {
       const img = nativeImage.createFromDataURL(item.favicon);
@@ -2115,7 +3625,6 @@ async function resolveBookmarkMenuIcon(item, allowNetworkFetch = true) {
     } catch {}
   }
 
-  // 2. 檢查磁碟快取 UserData/FaviconCache/<hash>.png
   const hash = crypto.createHash('md5').update(cacheKey).digest('hex');
   const diskPath = path.join(FAVICON_CACHE_DIR, `${hash}.png`);
   if (fs.existsSync(diskPath)) {
@@ -2131,7 +3640,6 @@ async function resolveBookmarkMenuIcon(item, allowNetworkFetch = true) {
 
   if (!allowNetworkFetch || !host) return getGlobeMenuIcon();
 
-  // 3. 嘗試下載原 favicon 或 Google s2 PNG 圖示並快取至 UserData/FaviconCache
   const candidates = [];
   if (item.favicon && /^https?:\/\//i.test(item.favicon) && !/\.svg(\?|$)/i.test(item.favicon)) {
     candidates.push(item.favicon);
@@ -2189,9 +3697,13 @@ async function buildFolderMenuItemsAsync(folderId, depth = 0) {
       results.push({
         label: (item.title || item.url).slice(0, 46),
         icon,
-        click: () => {
-          const t = tabs.get(activeTabId);
-          if (t) navigateTab(t, item.url);
+        click: (_menuItem, _win, event) => {
+          if (event && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+            createTab(item.url, Boolean(event.shiftKey), { adjacentToTabId: activeTabId, openerTabId: activeTabId });
+          } else {
+            const t = tabs.get(activeTabId);
+            if (t) navigateTab(t, item.url);
+          }
         }
       });
     }
@@ -2219,8 +3731,8 @@ async function openBookmarkOverflowMenu(overflowIds, pos) {
           click: () => openAllBookmarksInFolder(item.id, false)
         },
         {
-          label: '在書籤管理員檢視此資料夾',
-          click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(item.id)}`)
+          label: '重新命名此資料夾...',
+          click: () => setTimeout(() => openBookmarkEditorPopover({ id: item.id, itemType: 'folder', title: item.title, parentId: item.parentId || '' }, pos), 20)
         }
       );
       items.push({ label: item.title, icon: getFolderMenuIcon(), submenu: subItems });
@@ -2229,9 +3741,13 @@ async function openBookmarkOverflowMenu(overflowIds, pos) {
       items.push({
         label: (item.title || item.url).slice(0, 48),
         icon,
-        click: () => {
-          const t = tabs.get(activeTabId);
-          if (t) navigateTab(t, item.url);
+        click: (_menuItem, _win, event) => {
+          if (event && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+            createTab(item.url, Boolean(event.shiftKey), { adjacentToTabId: activeTabId, openerTabId: activeTabId });
+          } else {
+            const t = tabs.get(activeTabId);
+            if (t) navigateTab(t, item.url);
+          }
         }
       });
     }
@@ -2250,6 +3766,9 @@ async function openBookmarkFolderMenu(folderId, pos) {
   if (!folder) return;
   const items = await buildFolderMenuItemsAsync(folderId, 0);
   const allLinks = store.getFolderBookmarksRecursive(folderId);
+  const activeTab = tabs.get(activeTabId);
+  const canAddCur = Boolean(activeTab && activeTab.url && !activeTab.url.startsWith('chrome://'));
+
   items.push(
     { type: 'separator' },
     {
@@ -2258,12 +3777,47 @@ async function openBookmarkFolderMenu(folderId, pos) {
       click: () => openAllBookmarksInFolder(folderId, false)
     },
     {
-      label: '新增書籤至此資料夾...',
-      click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(folderId)}&add=bookmark`)
+      label: '將目前分頁加入此資料夾',
+      enabled: canAddCur,
+      click: () => {
+        if (!activeTab) return;
+        store.addBookmark({
+          title: activeTab.title || activeTab.url,
+          url: activeTab.url,
+          favicon: activeTab.favicon || '',
+          parentId: folderId
+        });
+        broadcastInternal({ type: 'bookmarks' });
+        showShellToast(`已將此頁加入「${folder.title}」`);
+        sendState();
+      }
     },
     {
-      label: '在書籤管理員檢視此資料夾',
-      click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(folderId)}`)
+      label: '新增書籤至此資料夾...',
+      click: () =>
+        setTimeout(() => {
+          openBookmarkEditorPopover(
+            {
+              itemType: 'bookmark',
+              title: canAddCur ? activeTab.title : '',
+              url: canAddCur ? activeTab.url : 'https://',
+              parentId: folderId,
+              favicon: canAddCur ? activeTab.favicon || '' : '',
+              isNew: true
+            },
+            pos
+          );
+        }, 20)
+    },
+    {
+      label: '重新命名資料夾...',
+      click: () =>
+        setTimeout(() => {
+          openBookmarkEditorPopover(
+            { id: folder.id, itemType: 'folder', title: folder.title, parentId: folder.parentId || '', isNew: false },
+            pos
+          );
+        }, 20)
     }
   );
   popupAt(items, pos);
@@ -2327,26 +3881,40 @@ function openBookmarkContextMenu(bookmarkId, pos) {
         enabled: allLinks.length > 0,
         click: () => openAllBookmarksInFolder(item.id, true)
       },
-      {
-        label: '開啟此群組內容',
-        click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(item.id)}`)
-      },
       { type: 'separator' },
       {
-        label: '新增書籤至此群組...',
-        click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(item.id)}&add=bookmark`)
+        label: '重新命名資料夾...',
+        click: () =>
+          setTimeout(() => {
+            openBookmarkEditorPopover(
+              { id: item.id, itemType: 'folder', title: item.title, parentId: item.parentId || '', isNew: false },
+              pos
+            );
+          }, 20)
       },
       {
-        label: '新增子群組（資料夾）...',
-        click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(item.id)}&add=folder`)
+        label: '新增書籤至此資料夾...',
+        click: () =>
+          setTimeout(() => {
+            openBookmarkEditorPopover(
+              { itemType: 'bookmark', title: '', url: 'https://', parentId: item.id, isNew: true },
+              pos
+            );
+          }, 20)
       },
       {
-        label: '重新命名群組...',
-        click: () => openInternalPage('bookmarks', `?edit=${encodeURIComponent(item.id)}`)
+        label: '新增子資料夾...',
+        click: () =>
+          setTimeout(() => {
+            openBookmarkEditorPopover(
+              { itemType: 'folder', title: '', parentId: item.id, isNew: true },
+              pos
+            );
+          }, 20)
       },
-      { label: '移動至群組', submenu: moveSubmenu },
+      { label: '移動至位置', submenu: moveSubmenu },
       {
-        label: '上移順序',
+        label: '向前移動順序',
         enabled: sibIdx > 0,
         click: () => {
           store.moveBookmark(item.id, -1);
@@ -2355,7 +3923,7 @@ function openBookmarkContextMenu(bookmarkId, pos) {
         }
       },
       {
-        label: '下移順序',
+        label: '向後移動順序',
         enabled: sibIdx < siblings.length - 1,
         click: () => {
           store.moveBookmark(item.id, 1);
@@ -2363,13 +3931,17 @@ function openBookmarkContextMenu(bookmarkId, pos) {
           sendState();
         }
       },
+      {
+        label: '在書籤管理員檢視',
+        click: () => openInternalPage('bookmarks', `?folder=${encodeURIComponent(item.id)}`)
+      },
       { type: 'separator' },
       {
-        label: '刪除書籤群組（含內部項目）',
+        label: '刪除資料夾（含內部項目）',
         click: () => {
           store.deleteBookmark(item.id);
           broadcastInternal({ type: 'bookmarks' });
-          showShellToast(`已刪除書籤群組「${item.title}」`);
+          showShellToast(`已刪除資料夾「${item.title}」`);
           sendState();
         }
       }
@@ -2380,10 +3952,13 @@ function openBookmarkContextMenu(bookmarkId, pos) {
 
   const template = [
     { label: '在目前分頁開啟', click: () => { const t = tabs.get(activeTabId); if (t) navigateTab(t, item.url); } },
-    { label: '在新分頁開啟', click: () => createTab(item.url, true) },
-    { label: '在背景分頁開啟', click: () => createTab(item.url, false) },
+    { label: '在新分頁開啟', click: () => createTab(item.url, true, { adjacentToTabId: activeTabId, openerTabId: activeTabId }) },
+    { label: '在背景分頁開啟', click: () => createTab(item.url, false, { adjacentToTabId: activeTabId, openerTabId: activeTabId }) },
+    { label: '在右側並排開啟（分割畫面）', click: () => openUrlInRightSplit(item.url) },
     { label: '在無痕分頁開啟', click: () => createTab(item.url, true, { incognito: true }) },
     { type: 'separator' },
+    { label: '編輯書籤...', click: () => setTimeout(() => openBookmarkEditorPopover({ id: item.id, itemType: 'bookmark', title: item.title, url: item.url, parentId: item.parentId || '', favicon: item.favicon || '', isNew: false }, pos), 20) },
+    { label: '移動至資料夾', submenu: moveSubmenu },
     { label: '複製網址', click: () => { clipboard.writeText(item.url); showShellToast('已複製書籤網址'); } },
     {
       label: '加入稍後閱讀清單',
@@ -2393,11 +3968,8 @@ function openBookmarkContextMenu(bookmarkId, pos) {
         sendState();
       }
     },
-    { type: 'separator' },
-    { label: '編輯書籤...', click: () => openInternalPage('bookmarks', `?edit=${encodeURIComponent(item.id)}`) },
-    { label: '移動至書籤群組', submenu: moveSubmenu },
     {
-      label: '上移順序',
+      label: '向前移動順序',
       enabled: sibIdx > 0,
       click: () => {
         store.moveBookmark(item.id, -1);
@@ -2406,7 +3978,7 @@ function openBookmarkContextMenu(bookmarkId, pos) {
       }
     },
     {
-      label: '下移順序',
+      label: '向後移動順序',
       enabled: sibIdx < siblings.length - 1,
       click: () => {
         store.moveBookmark(item.id, 1);
@@ -2433,11 +4005,18 @@ function openBookmarksBarEmptyMenu(pos) {
   const canBm = Boolean(activeTab && activeTab.url && !activeTab.url.startsWith('chrome://'));
   popupAt(
     [
-      { label: '將目前分頁加入書籤', enabled: canBm, click: toggleBookmarkForActiveTab },
-      { label: '新增書籤群組（資料夾）...', click: () => openInternalPage('bookmarks', '?add=folder') },
-      { label: '開啟書籤管理員', click: () => openInternalPage('bookmarks') },
+      { label: '將目前分頁加入書籤...', enabled: canBm, click: () => setTimeout(() => handleStarBookmarkAction(pos), 20) },
+      {
+        label: '新增書籤...',
+        click: () => setTimeout(() => openBookmarkEditorPopover({ itemType: 'bookmark', title: '', url: 'https://', parentId: '', isNew: true }, pos), 20)
+      },
+      {
+        label: '新增書籤資料夾...',
+        click: () => setTimeout(() => openBookmarkEditorPopover({ itemType: 'folder', title: '', parentId: '', isNew: true }, pos), 20)
+      },
       { type: 'separator' },
-      { label: '隱藏書籤列', click: toggleBookmarksBar }
+      { label: '開啟書籤管理員 (Ctrl+Shift+O)', click: () => openInternalPage('bookmarks') },
+      { label: '隱藏書籤列 (Ctrl+Shift+B)', click: toggleBookmarksBar }
     ],
     pos
   );
@@ -2464,6 +4043,7 @@ function openNewTabContextMenu() {
       { label: '自訂主頁與主題...', click: () => broadcastInternal({ type: 'open-customizer' }) },
       { label: '管理常用捷徑（書籤）', click: () => openInternalPage('bookmarks') },
       { type: 'separator' },
+      { label: '開啟快搜指令面板 (Ctrl+K)', click: () => setTimeout(() => openCommandPalette(''), 20) },
       { label: '前往 Chrome 線上應用程式商店', click: () => createTab(CWS_HOME_URL, true) },
       { label: '瀏覽器設定', click: () => openInternalPage('settings') }
     ],
@@ -2489,17 +4069,43 @@ function openMainMenu(pos) {
   const isBm = canBm && store.isBookmarked(activeTab.url);
   const settings = store.getSettings();
 
+  const recentClosedSubmenu =
+    closedTabsStack.length === 0
+      ? [{ label: '尚無最近關閉的分頁', enabled: false }]
+      : [
+          { label: '還原上一個關閉的分頁', accelerator: 'CmdOrCtrl+Shift+T', click: () => reopenClosedTab() },
+          { type: 'separator' },
+          ...[...closedTabsStack]
+            .map((ct, idx) => ({ ct, idx }))
+            .reverse()
+            .slice(0, 12)
+            .map(({ ct, idx }) => ({
+              label: (ct.title || ct.url).slice(0, 44),
+              click: () => reopenClosedTab(idx)
+            }))
+        ];
+
   const template = [
-    { label: '新增分頁', accelerator: 'CmdOrCtrl+T', click: () => createTab('chrome://newtab', true) },
-    { label: '新增無痕分頁', accelerator: 'CmdOrCtrl+Shift+N', click: () => createTab('chrome://newtab', true, { incognito: true }) },
-    { label: '重新開啟已關閉的分頁', accelerator: 'CmdOrCtrl+Shift+T', enabled: closedTabsStack.length > 0, click: reopenClosedTab },
+    { label: '快搜與指令面板...', accelerator: 'CmdOrCtrl+K', click: () => setTimeout(() => openCommandPalette(''), 20) },
+    { type: 'separator' },
+    { label: '新增分頁', accelerator: 'CmdOrCtrl+T', click: () => createTab('chrome://newtab', true, { focusOmnibox: true }) },
+    { label: '新增無痕分頁', accelerator: 'CmdOrCtrl+Shift+N', click: () => createTab('chrome://newtab', true, { incognito: true, focusOmnibox: true }) },
+    {
+      label: splitPair ? '結束雙分頁並排檢視' : '雙分頁並排分割檢視...',
+      accelerator: 'Alt+Shift+S',
+      click: () => {
+        if (splitPair) closeSplitView();
+        else setTimeout(() => openCommandPalette('split'), 20);
+      }
+    },
+    { label: '最近關閉的分頁', submenu: recentClosedSubmenu },
     { type: 'separator' },
     { label: '瀏覽紀錄', accelerator: 'CmdOrCtrl+H', click: () => openInternalPage('history') },
     { label: '下載項目', accelerator: 'CmdOrCtrl+J', click: () => openInternalPage('downloads') },
     {
       label: '書籤與閱讀清單',
       submenu: [
-        { label: isBm ? '移除此頁書籤' : '將此分頁加入書籤', accelerator: 'CmdOrCtrl+D', enabled: Boolean(canBm), click: toggleBookmarkForActiveTab },
+        { label: isBm ? '編輯此頁書籤...' : '將此分頁加入書籤...', accelerator: 'CmdOrCtrl+D', enabled: Boolean(canBm), click: () => setTimeout(() => handleStarBookmarkAction(null), 20) },
         { label: '加入稍後閱讀清單', enabled: Boolean(canBm), click: addActiveTabToReadingList },
         { label: '書籤管理員', accelerator: 'CmdOrCtrl+Shift+O', click: () => openInternalPage('bookmarks') },
         { type: 'separator' },
@@ -2524,6 +4130,10 @@ function openMainMenu(pos) {
     {
       label: '頁面工具',
       submenu: [
+        { label: '翻譯此網頁（繁體中文）', enabled: Boolean(canBm), click: translateActiveTab },
+        { label: '影片子母畫面 (PiP)', accelerator: 'Alt+P', enabled: Boolean(canBm), click: togglePictureInPictureActiveTab },
+        { label: '休眠所有背景分頁（釋放記憶體）', click: sleepAllBackgroundTabs },
+        { type: 'separator' },
         { label: '畫面截圖（複製到剪貼簿）', click: () => captureActiveTab('copy') },
         { label: '畫面截圖（儲存 PNG）', accelerator: 'CmdOrCtrl+Shift+S', click: () => captureActiveTab('save') },
         { label: '另存網頁為 PDF...', accelerator: 'CmdOrCtrl+Shift+P', click: exportActiveTabToPdf },
@@ -2584,8 +4194,8 @@ function openProfileMenu(pos) {
     { label: 'Portolan 隔離模式（已啟用）', enabled: false },
     { label: USER_DATA_DIR, enabled: false },
     { type: 'separator' },
-    { label: '新增無痕分頁 (Ctrl+Shift+N)', click: () => createTab('chrome://newtab', true, { incognito: true }) },
-    { label: '設定與網站權限', click: () => openInternalPage('settings') },
+    { label: '新增無痕分頁 (Ctrl+Shift+N)', click: () => createTab('chrome://newtab', true, { incognito: true, focusOmnibox: true }) },
+    { label: '設定與雲端同步', click: () => openInternalPage('settings') },
     { label: 'Cookie 與網站資料', click: () => openInternalPage('cookies') },
     { label: '書籤管理員', click: () => openInternalPage('bookmarks') },
     { type: 'separator' },
@@ -2596,7 +4206,7 @@ function openProfileMenu(pos) {
 }
 
 // ==========================================
-// 8. 下載攔截
+// 8. 下載攔截與自動浮動回饋
 // ==========================================
 function getUniqueSavePath(dir, filename) {
   const safeName = (filename || 'download').replace(/[<>:"/\\|?*]/g, '_');
@@ -2634,6 +4244,11 @@ function setupDownloadHandler(ses) {
     showShellToast(`開始下載：${record.filename}`);
     sendState();
 
+    // 開始下載時若目前未開啟其他彈出層，自動彈出下載進度卡讓使用者一眼掌握進度
+    if (!overlayState.mode && mainWindow && !mainWindow.isDestroyed()) {
+      openDownloadsPopover(null);
+    }
+
     let lastEmit = 0;
     item.on('updated', (_e, state) => {
       const now = Date.now();
@@ -2663,7 +4278,7 @@ function setupDownloadHandler(ses) {
       });
       broadcastInternal({ type: 'downloads' });
       if (state === 'completed') {
-        showShellToast(`下載完成：${record.filename}`);
+        showShellToast(`下載完成：${record.filename}（點工具列下載鈕可一鍵開啟）`);
       }
       sendState();
     });
@@ -2671,7 +4286,7 @@ function setupDownloadHandler(ses) {
 }
 
 // ==========================================
-// 9. 建立視窗與 IPC 註冊
+// 9. 建立視窗、浮動 OverlayView 與 IPC 註冊
 // ==========================================
 function getRestoredWindowBounds() {
   const saved = store.getWindowState();
@@ -2691,6 +4306,27 @@ function getRestoredWindowBounds() {
     }
   }
   return { x, y, width: saved.width, height: saved.height, isMaximized: saved.isMaximized };
+}
+
+function initOverlayView() {
+  overlayView = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, 'overlay-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      transparent: true
+    }
+  });
+  overlayView.setBackgroundColor('#00000000');
+  attachShortcuts(overlayView.webContents);
+  overlayView.webContents.on('did-finish-load', () => {
+    overlayReady = true;
+    syncContentViews();
+  });
+  overlayView.webContents.loadFile(OVERLAY_HTML_PATH).catch((err) => {
+    console.error('載入浮動彈出層失敗:', err.message);
+  });
 }
 
 function createWindow() {
@@ -2722,7 +4358,7 @@ function createWindow() {
           titleBarOverlay: {
             color: overlay.color,
             symbolColor: overlay.symbolColor,
-            height: TAB_BAR_HEIGHT
+            height: overlay.height
           }
         }),
     webPreferences: {
@@ -2734,7 +4370,29 @@ function createWindow() {
 
   if (winBounds.isMaximized) mainWindow.maximize();
 
+  initOverlayView();
   attachShortcuts(mainWindow.webContents);
+
+  // Windows 原生滑鼠側鍵與多媒體瀏覽器按鍵支援 (Mouse 4 / Mouse 5 Back & Forward)
+  mainWindow.on('app-command', (_e, cmd) => {
+    const tab = tabs.get(activeTabId);
+    const wc = tab && tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents : null;
+    if (cmd === 'browser-backward' && wc && wc.navigationHistory.canGoBack()) {
+      wc.navigationHistory.goBack();
+    } else if (cmd === 'browser-forward' && wc && wc.navigationHistory.canGoForward()) {
+      wc.navigationHistory.goForward();
+    } else if (cmd === 'browser-refresh') {
+      reloadActiveTab(false);
+    } else if (cmd === 'browser-stop' && wc) {
+      wc.stop();
+    } else if (cmd === 'browser-home' && tab) {
+      navigateTab(tab, store.getSettings().homeUrl);
+    } else if (cmd === 'browser-search') {
+      focusOmnibox();
+    } else if (cmd === 'browser-favorites') {
+      togglePanel('bookmarks');
+    }
+  });
 
   mainWindow.webContents.on('context-menu', (_e, params) => {
     if (!params.isEditable) return;
@@ -2748,9 +4406,13 @@ function createWindow() {
       { role: 'paste', label: '貼上' }
     ];
     if (clipText) {
+      const looksUrl = looksLikeDirectUrl(clipText);
       template.push({
-        label: `貼上並前往「${clipText.slice(0, 28)}${clipText.length > 28 ? '…' : ''}」`,
+        label: looksUrl
+          ? `貼上並前往「${clipText.slice(0, 28)}${clipText.length > 28 ? '…' : ''}」`
+          : `貼上並搜尋「${clipText.slice(0, 26)}${clipText.length > 26 ? '…' : ''}」`,
         click: () => {
+          closeTransientOverlay(false);
           const tab = tabs.get(activeTabId);
           if (tab) navigateTab(tab, clipText);
         }
@@ -2763,6 +4425,9 @@ function createWindow() {
   mainWindow.loadFile('index.html');
 
   mainWindow.on('resize', () => {
+    if (overlayState.mode && overlayState.mode !== 'find' && overlayState.mode !== 'palette') {
+      closeTransientOverlay(false);
+    }
     updateActiveViewBounds();
     scheduleWindowStateSave();
   });
@@ -2789,6 +4454,9 @@ function createWindow() {
 
   mainWindow.on('blur', () => {
     isWindowFocused = false;
+    if (overlayState.mode === 'omnibox') {
+      closeTransientOverlay(false);
+    }
     updateTitleBarOverlay();
     sendState();
   });
@@ -2800,6 +4468,13 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    if (overlayView) {
+      try {
+        if (!overlayView.webContents.isDestroyed()) overlayView.webContents.close();
+      } catch {}
+      overlayView = null;
+      overlayReady = false;
+    }
     for (const tab of tabs.values()) {
       if (tab.view) {
         try {
@@ -2809,6 +4484,7 @@ function createWindow() {
     }
     tabs.clear();
     tabGroups.clear();
+    splitPair = null;
     activeTabId = null;
     mainWindow = null;
   });
@@ -2860,6 +4536,17 @@ if (gotSingleInstanceLock) {
     protocol.handle('portolan-asset', (request) => {
       try {
         const url = new URL(request.url);
+        if (url.hostname === 'error') {
+          const targetUrl = url.searchParams.get('url') || '';
+          const code = url.searchParams.get('code') || '';
+          const desc = url.searchParams.get('desc') || '';
+          return new Response(buildFriendlyErrorHtml(targetUrl, code, desc), {
+            headers: {
+              'content-type': 'text/html; charset=utf-8',
+              'cache-control': 'no-store'
+            }
+          });
+        }
         if (url.hostname === 'builtin') {
           const fileName = path.basename(decodeURIComponent(url.pathname));
           const filePath = path.join(BUILTIN_WALLPAPERS_DIR, fileName);
@@ -2896,7 +4583,7 @@ if (gotSingleInstanceLock) {
           }
         }
       } catch (err) {
-        console.error('載入桌布資源失敗:', err.message);
+        console.error('載入內部資源失敗:', err.message);
       }
       return new Response('Not Found', { status: 404 });
     });
@@ -2916,7 +4603,6 @@ if (gotSingleInstanceLock) {
 
     createWindow();
 
-    // 背景初始化 EasyList + EasyPrivacy 完整廣告引擎與書籤資料夾網頁圖示快取（不阻塞啟動）
     adBlocker.initEngine(() => {
       broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
       sendState();
@@ -2925,7 +4611,6 @@ if (gotSingleInstanceLock) {
       warmBookmarkFolderFavicons().catch(() => {});
     }, 1500);
 
-    // 監聽 GitHub Release 自動更新狀態並於啟動 5 秒後靜默檢查
     updater.onChange((st) => {
       updateActiveViewBounds();
       broadcastInternal({ type: 'updater', state: st });
@@ -2941,18 +4626,18 @@ if (gotSingleInstanceLock) {
         const urlArg = extractStartupUrlFromArgv(process.argv);
         const s = store.getSettings();
         if (urlArg) {
-          createTab(urlArg, true);
+          createTab(urlArg, true, { focusOmnibox: false });
         } else if (s.startupMode === 'restore') {
           const last = store.getLastSession();
           if (last && last.tabs.length > 0) {
             const createdIds = last.tabs.map((t) => createTab(t.url, false, { pinned: t.pinned }));
-            switchTab(createdIds[last.activeIndex] || createdIds[0]);
+            switchTab(createdIds[last.activeIndex] || createdIds[0], { focusOmnibox: false });
           } else {
-            createTab('chrome://newtab', true);
+            createTab('chrome://newtab', true, { focusOmnibox: true });
           }
         } else {
           const firstUrl = s.startupMode === 'home' ? s.homeUrl : 'chrome://newtab';
-          createTab(firstUrl, true);
+          createTab(firstUrl, true, { focusOmnibox: firstUrl === 'chrome://newtab' });
         }
       } else {
         sendState();
@@ -2960,9 +4645,10 @@ if (gotSingleInstanceLock) {
     });
 
     ipcMain.on('tab:new', (_e, url, opts) => createTab(url || 'chrome://newtab', true, opts || {}));
-    ipcMain.on('tab:new-incognito', (_e, url) => createTab(url || 'chrome://newtab', true, { incognito: true }));
+    ipcMain.on('tab:new-incognito', (_e, url) => createTab(url || 'chrome://newtab', true, { incognito: true, focusOmnibox: !url }));
     ipcMain.on('tab:switch', (_e, id) => switchTab(id));
     ipcMain.on('tab:close', (_e, id) => closeTab(id));
+    ipcMain.on('tab:reopen-closed', () => reopenClosedTab());
     ipcMain.on('tab:reorder', (_e, draggedId, targetId, insertAfter) => reorderTabs(draggedId, targetId, Boolean(insertAfter)));
     ipcMain.on('tab:toggle-pin', (_e, id) => togglePinTab(id));
     ipcMain.on('tab:toggle-mute', (_e, id) => toggleMuteTab(id));
@@ -2976,34 +4662,235 @@ if (gotSingleInstanceLock) {
     });
     ipcMain.on('page:open-internal', (_e, route, query) => openInternalPage(route, query || ''));
 
-    ipcMain.on('nav:go', (_e, input) => {
+    // 導覽列按鈕（全面支援中鍵／Ctrl+Click 在新分頁開啟）
+    ipcMain.on('nav:go', (_e, input, openInNewTab) => {
+      closeTransientOverlay(false);
       const tab = tabs.get(activeTabId);
-      if (tab) navigateTab(tab, input);
-    });
-    ipcMain.on('nav:back', () => {
-      const tab = tabs.get(activeTabId);
-      if (tab && tab.view && tab.view.webContents.navigationHistory.canGoBack()) {
-        tab.view.webContents.navigationHistory.goBack();
+      if (openInNewTab || !tab) {
+        createTab(input, true, {
+          incognito: tab ? tab.isIncognito : false,
+          adjacentToTabId: activeTabId,
+          openerTabId: activeTabId
+        });
+      } else {
+        navigateTab(tab, input);
       }
     });
-    ipcMain.on('nav:forward', () => {
+    ipcMain.on('nav:back', (_e, inNewTab) => {
       const tab = tabs.get(activeTabId);
-      if (tab && tab.view && tab.view.webContents.navigationHistory.canGoForward()) {
-        tab.view.webContents.navigationHistory.goForward();
+      if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
+      const nav = tab.view.webContents.navigationHistory;
+      if (!nav.canGoBack()) return;
+      if (inNewTab && typeof nav.getAllEntries === 'function') {
+        const prev = nav.getAllEntries()[nav.getActiveIndex() - 1];
+        if (prev && prev.url) {
+          createTab(prev.url, true, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id });
+          return;
+        }
       }
+      nav.goBack();
     });
-    ipcMain.on('nav:reload', () => reloadOrStopActiveTab());
-    ipcMain.on('nav:home', () => {
+    ipcMain.on('nav:forward', (_e, inNewTab) => {
       const tab = tabs.get(activeTabId);
-      if (tab) navigateTab(tab, store.getSettings().homeUrl);
+      if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
+      const nav = tab.view.webContents.navigationHistory;
+      if (!nav.canGoForward()) return;
+      if (inNewTab && typeof nav.getAllEntries === 'function') {
+        const next = nav.getAllEntries()[nav.getActiveIndex() + 1];
+        if (next && next.url) {
+          createTab(next.url, true, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id });
+          return;
+        }
+      }
+      nav.goForward();
+    });
+    ipcMain.on('nav:reload', (_e, ignoreCache, inNewTab) => {
+      const tab = tabs.get(activeTabId);
+      if (!tab) return;
+      if (inNewTab) {
+        createTab(tab.url, true, { incognito: tab.isIncognito, adjacentToTabId: tab.id, openerTabId: tab.id });
+        return;
+      }
+      if (ignoreCache) reloadActiveTab(true);
+      else reloadOrStopActiveTab();
+    });
+    ipcMain.on('nav:home', (_e, inNewTab) => {
+      const home = store.getSettings().homeUrl;
+      const tab = tabs.get(activeTabId);
+      if (inNewTab || !tab) createTab(home, true, { incognito: tab ? tab.isIncognito : false, adjacentToTabId: activeTabId });
+      else navigateTab(tab, home);
     });
     ipcMain.on('nav:zoom-reset', () => adjustZoom(0));
+    ipcMain.on('nav:zoom-step', (_e, dir) => adjustZoom(dir > 0 ? 0.1 : -0.1));
     ipcMain.on('nav:toggle-dark-web', () => toggleForceDarkActiveTab());
     ipcMain.on('nav:toggle-mobile', () => toggleMobileModeActiveTab());
+    ipcMain.on('nav:pip', () => togglePictureInPictureActiveTab());
+    ipcMain.on('nav:translate-page', () => translateActiveTab());
     ipcMain.on('nav:screenshot', (_e, mode) => captureActiveTab(mode || 'copy'));
     ipcMain.on('nav:pdf', () => exportActiveTabToPdf());
     ipcMain.on('nav:devtools', toggleDevToolsForActiveTab);
-    ipcMain.on('bookmarks:toggle', toggleBookmarkForActiveTab);
+
+    // 雙分頁並排分割檢視 IPC
+    ipcMain.on('split:toolbar-click', (_e, pos) => openSplitControlMenu(pos));
+    ipcMain.on('split:set-ratio', (_e, ratio) => {
+      if (!splitPair) return;
+      const r = Number(ratio);
+      if (!Number.isFinite(r)) return;
+      splitPair.ratio = Math.min(0.78, Math.max(0.22, r));
+      syncContentViews();
+      sendState();
+    });
+    ipcMain.on('split:close', () => closeSplitView());
+    ipcMain.on('split:swap', () => swapSplitPanes());
+
+    // Omnibox 與 Overlay 互動 IPC
+    ipcMain.on('omnibox:input', (_e, payload) => handleOmniboxInput(payload || {}));
+    ipcMain.on('omnibox:move-selection', (_e, delta) => {
+      if (overlayState.mode !== 'omnibox' || omniboxSession.items.length === 0) return;
+      const len = omniboxSession.items.length;
+      omniboxSession.selectedIndex = (omniboxSession.selectedIndex + (delta > 0 ? 1 : -1) + len) % len;
+      if (overlayView && !overlayView.webContents.isDestroyed()) {
+        overlayView.webContents.send('overlay:omnibox-highlight', omniboxSession.selectedIndex);
+      }
+      const chosen = omniboxSession.items[omniboxSession.selectedIndex];
+      if (chosen && mainWindow && !mainWindow.isDestroyed()) {
+        const preview = omniboxSession.selectedIndex === 0 ? omniboxSession.rawQuery : (chosen.value || chosen.url || '');
+        mainWindow.webContents.send('ui:omnibox-preview', preview);
+      }
+    });
+    ipcMain.on('omnibox:accept', (_e, { rawText, openInNewTab }) => {
+      if (overlayState.mode === 'omnibox' && omniboxSession.items[omniboxSession.selectedIndex]) {
+        const item = omniboxSession.items[omniboxSession.selectedIndex];
+        if (omniboxSession.selectedIndex > 0 || item.kind === 'calc') {
+          executeOmniboxItem(item, Boolean(openInNewTab));
+          return;
+        }
+      }
+      closeTransientOverlay(false);
+      const val = String(rawText || '').trim();
+      if (!val) return;
+      const tab = tabs.get(activeTabId);
+      if (openInNewTab || !tab) {
+        createTab(val, true, { incognito: tab ? tab.isIncognito : false, adjacentToTabId: activeTabId, openerTabId: activeTabId });
+      } else {
+        navigateTab(tab, val);
+      }
+    });
+    ipcMain.on('omnibox:pick', (_e, { item, openInNewTab }) => {
+      executeOmniboxItem(item, Boolean(openInNewTab));
+    });
+    ipcMain.on('omnibox:delete-history', (_e, historyId) => {
+      if (!historyId) return;
+      store.deleteHistoryItem(historyId);
+      broadcastInternal({ type: 'history' });
+      handleOmniboxInput({ text: omniboxSession.rawQuery, rect: omniboxSession.rect, forceOpen: true });
+      sendState();
+    });
+    ipcMain.on('omnibox:close', () => {
+      if (overlayState.mode === 'omnibox') closeTransientOverlay(false);
+    });
+
+    ipcMain.on('overlay:close', () => closeTransientOverlay(true));
+    ipcMain.on('overlay:dismiss-transient', () => closeTransientOverlay(false));
+    ipcMain.on('overlay:resize-height', (_e, h) => {
+      if (!overlayState.mode || typeof h !== 'number' || h < 40) return;
+      if (Math.abs((overlayState.height || 0) - h) > 2) {
+        overlayState.height = h;
+        syncContentViews();
+      }
+    });
+    ipcMain.on('overlay:open-palette', (_e, subMode) => {
+      if (overlayState.mode === 'palette') closeTransientOverlay(true);
+      else openCommandPalette(subMode || '');
+    });
+    ipcMain.on('overlay:open-downloads', (_e, pos) => openDownloadsPopover(pos));
+    ipcMain.on('overlay:open-zoom', (_e, pos) => {
+      if (overlayState.mode === 'zoom') closeTransientOverlay(true);
+      else openZoomPopover(pos);
+    });
+    ipcMain.on('overlay:open-tab-group-edit', (_e, groupId, pos) => openTabGroupEditorPopover(groupId, pos));
+    ipcMain.on('overlay:open-downloads-folder', () => shell.openPath(store.getDownloadDir()));
+
+    ipcMain.on('palette:execute', (_e, { action, openInNewTab }) => {
+      closeTransientOverlay(false);
+      if (!action) return;
+      if (action.type === 'switch-tab' && action.tabId) {
+        switchTab(action.tabId);
+      } else if (action.type === 'split-with-tab' && action.tabId) {
+        enterSplitViewWithTab(action.tabId);
+      } else if (action.type === 'split-open-url' && action.query) {
+        openUrlInRightSplit(action.query);
+      } else if (action.type === 'restore-closed') {
+        reopenClosedTab(action.closedIndex);
+      } else if (action.type === 'command' && action.commandId) {
+        executeBrowserCommand(action.commandId);
+      } else if (action.type === 'open-url' && action.url) {
+        const tab = tabs.get(activeTabId);
+        if (openInNewTab || !tab) createTab(action.url, true, { adjacentToTabId: activeTabId, openerTabId: activeTabId });
+        else navigateTab(tab, action.url);
+      }
+    });
+    ipcMain.on('palette:tab-action', (_e, { tabId, subAction }) => {
+      if (subAction === 'mute') toggleMuteTab(tabId);
+      else if (subAction === 'close') closeTab(tabId);
+    });
+
+    ipcMain.handle('overlay:bookmark-save', (_e, payload) => {
+      try {
+        if (!payload) return { ok: false };
+        if (payload.itemType === 'folder') {
+          if (!payload.title) return { ok: false, message: '請輸入資料夾名稱' };
+          if (payload.id) store.updateBookmark(payload.id, { title: payload.title, parentId: payload.parentId || '' });
+          else store.addFolder({ title: payload.title, parentId: payload.parentId || '' });
+        } else if (payload.id) {
+          store.updateBookmark(payload.id, {
+            title: payload.title,
+            url: payload.url,
+            parentId: payload.parentId || ''
+          });
+        } else {
+          store.addBookmark({
+            title: payload.title,
+            url: payload.url,
+            favicon: payload.favicon || '',
+            parentId: payload.parentId || ''
+          });
+        }
+        broadcastInternal({ type: 'bookmarks' });
+        showShellToast('已儲存書籤變更');
+        sendState();
+        return { ok: true };
+      } catch (err) {
+        showShellToast(err.message, true);
+        return { ok: false, message: err.message };
+      }
+    });
+    ipcMain.handle('overlay:bookmark-delete', (_e, id) => {
+      if (id) {
+        store.deleteBookmark(id);
+        broadcastInternal({ type: 'bookmarks' });
+        showShellToast('已移除書籤');
+        sendState();
+      }
+      return { ok: true };
+    });
+    ipcMain.on('overlay:tab-group-save', (_e, { groupId, title, color }) => {
+      const grp = tabGroups.get(groupId);
+      if (!grp) return;
+      const meta = GROUP_COLORS[color] || GROUP_COLORS[grp.color] || GROUP_COLORS.blue;
+      grp.color = color in GROUP_COLORS ? color : grp.color;
+      grp.hex = meta.hex;
+      grp.title = (title || '').trim() || meta.label;
+      sendState();
+    });
+    ipcMain.on('overlay:tab-group-action', (_e, { groupId, action }) => {
+      if (action === 'ungroup') ungroupAll(groupId);
+      else if (action === 'close-all') closeGroupTabs(groupId);
+    });
+
+    // 書籤快捷與面板寬度調整
+    ipcMain.on('bookmarks:star-click', (_e, pos) => handleStarBookmarkAction(pos));
+    ipcMain.on('bookmarks:toggle', () => handleStarBookmarkAction(null));
     ipcMain.on('bookmarks:toggle-bar', toggleBookmarksBar);
     ipcMain.on('bookmarks:add-quick', (_e, data) => {
       try {
@@ -3018,6 +4905,16 @@ if (gotSingleInstanceLock) {
       openAllBookmarksInFolder(folderId, Boolean(incognito));
     });
     ipcMain.on('panel:toggle', (_e, panelName) => togglePanel(panelName));
+    ipcMain.on('panel:set-width', (_e, width, persist) => {
+      const clamped = Math.min(640, Math.max(280, Math.round(Number(width) || 360)));
+      if (persist) {
+        store.updateSettings({ sidePanelWidth: clamped });
+      } else {
+        store.settings.sidePanelWidth = clamped;
+      }
+      syncContentViews();
+      if (persist) sendState();
+    });
 
     // 瀏覽器內建權限提示條回應
     ipcMain.on('permission:respond', (_e, decision, remember) => {
@@ -3025,14 +4922,17 @@ if (gotSingleInstanceLock) {
     });
 
     // 頁面內搜尋
-    ipcMain.on('find:query', (_e, q) => runFindInPage(q, true, false));
+    ipcMain.on('find:open', openFindBar);
+    ipcMain.on('find:query', (_e, q, matchCase) => runFindInPage(q, true, false, matchCase));
     ipcMain.on('find:next', (_e, forward) => {
-      if (findState.query) runFindInPage(findState.query, forward !== false, true);
+      if (findState.query) runFindInPage(findState.query, forward !== false, true, findState.matchCase);
     });
     ipcMain.on('find:close', closeFindBar);
 
     // 原生選單
-    ipcMain.on('menu:tab-search', (_e, pos) => openTabSearchMenu(pos));
+    ipcMain.on('menu:nav-history', (_e, pos) => openNavHistoryMenu(pos));
+    ipcMain.on('menu:toolbar-context', (_e, pos) => openToolbarContextMenu(pos));
+    ipcMain.on('menu:tab-search', () => openTabSearchMenu());
     ipcMain.on('menu:site-info', (_e, pos) => openSiteInfoMenu(pos));
     ipcMain.on('menu:tab-context', (_e, tabId, pos) => openTabContextMenu(tabId, pos));
     ipcMain.on('menu:tab-group', (_e, groupId, pos) => openTabGroupMenu(groupId, pos));
@@ -3047,7 +4947,7 @@ if (gotSingleInstanceLock) {
     ipcMain.on('internal:bookmarks-page-context', () => openBookmarksPageEmptyMenu());
     ipcMain.on('internal:newtab-context', () => openNewTabContextMenu());
 
-    // 閱讀清單與筆記 IPC（側邊欄使用）
+    // 閱讀清單與筆記 IPC
     ipcMain.on('reading:add-current', addActiveTabToReadingList);
     ipcMain.on('reading:toggle', (_e, id) => {
       store.toggleReadingItemRead(id);
@@ -3061,12 +4961,33 @@ if (gotSingleInstanceLock) {
       store.saveNotes(content);
     });
 
-    // 內部系統頁導覽與系統資訊
+    // 內部系統頁導覽、新分頁建議與系統資訊
     ipcMain.on('internal:navigate', (event, url) => {
       const tab = findTabByWebContents(event.sender);
       if (tab) navigateTab(tab, url);
     });
-    ipcMain.on('internal:open-new-tab', (_e, url) => createTab(url, true));
+    ipcMain.on('internal:open-new-tab', (event, url, background) => {
+      const senderTab = findTabByWebContents(event.sender);
+      createTab(url, !background, {
+        adjacentToTabId: senderTab ? senderTab.id : activeTabId,
+        openerTabId: senderTab ? senderTab.id : activeTabId
+      });
+    });
+    ipcMain.handle('internal:ntp-suggest', async (event, rawQuery) => {
+      const q = String(rawQuery || '').trim();
+      if (!q) return [];
+      const senderTab = findTabByWebContents(event.sender);
+      const isIncog = Boolean(senderTab && senderTab.isIncognito);
+      const settings = store.getSettings();
+      let livePhrases = [];
+      if (!isIncog && settings.searchSuggestions !== false && !/^[a-z]+:\/\//i.test(q)) {
+        livePhrases = await new Promise((resolve) => {
+          fetchSearchAutocomplete(q, settings.searchEngine, (res) => resolve(res || []));
+        });
+      }
+      return buildLocalOmniboxSuggestions(q, livePhrases).items.slice(0, 7);
+    });
+
     ipcMain.handle('system:info', () => ({
       appVersion: app.getVersion(),
       electron: process.versions.electron,
@@ -3224,12 +5145,21 @@ if (gotSingleInstanceLock) {
       try {
         const res = store.groupBookmarksIntoNewFolder(draggedId, targetId);
         broadcastInternal({ type: 'bookmarks' });
-        showShellToast(
-          res.created
-            ? `已建立資料夾「${res.folder.title}」（右鍵可重新命名）`
-            : `已移入資料夾「${res.folder.title}」`
-        );
         sendState();
+        if (res.created) {
+          showShellToast(`已合併至新資料夾「${res.folder.title}」`);
+          setTimeout(() => {
+            openBookmarkEditorPopover({
+              id: res.folder.id,
+              itemType: 'folder',
+              title: res.folder.title,
+              parentId: res.folder.parentId || '',
+              isNew: false
+            });
+          }, 40);
+        } else {
+          showShellToast(`已移入資料夾「${res.folder.title}」`);
+        }
         return { ok: true, ...res };
       } catch (err) {
         showShellToast(err.message, true);
@@ -3462,6 +5392,46 @@ if (gotSingleInstanceLock) {
       );
       return res;
     });
+    ipcMain.handle('adblock:add-domain', (_e, domain) => {
+      try {
+        const added = adBlocker.addCustomDomain(domain);
+        broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+        sendState();
+        return { ok: true, message: `已加入黑名單：${added}` };
+      } catch (err) {
+        return { ok: false, message: err.message };
+      }
+    });
+    ipcMain.on('adblock:remove-domain', (_e, domain) => {
+      adBlocker.removeCustomDomain(domain);
+      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+      sendState();
+    });
+    ipcMain.handle('adblock:toggle-whitelist', (_e, host) => {
+      try {
+        const res = adBlocker.toggleWhitelistSite(host);
+        broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+        sendState();
+        return {
+          ok: true,
+          ...res,
+          message: res.whitelisted
+            ? `已於 ${res.domain} 暫停攔截（重新載入生效）`
+            : `已於 ${res.domain} 恢復攔截（重新載入生效）`
+        };
+      } catch (err) {
+        return { ok: false, message: err.message };
+      }
+    });
+    ipcMain.on('adblock:remove-whitelist', (_e, domain) => {
+      adBlocker.removeWhitelistDomain(domain);
+      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+      sendState();
+    });
+    ipcMain.on('adblock:clear-logs', () => {
+      adBlocker.clearLogs();
+      sendState();
+    });
 
     // GitHub 自動偵測與熱更新 IPC
     ipcMain.handle('updater:get', () => updater.getState());
@@ -3481,7 +5451,7 @@ if (gotSingleInstanceLock) {
       updater.dismissCurrent();
     });
 
-    // GitHub Private Gist 雲端同步 IPC（同步書籤、上次分頁與 UserData）
+    // GitHub Private Gist 雲端同步 IPC
     function getLiveRegularSessionSnapshot() {
       const regularTabs = Array.from(tabs.values()).filter((t) => !t.isIncognito);
       const activeIndex = Math.max(0, regularTabs.findIndex((t) => t.id === activeTabId));
@@ -3523,7 +5493,6 @@ if (gotSingleInstanceLock) {
       broadcastInternal({ type: 'permissions' });
       broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
 
-      // 若勾選立即還原分頁，將雲端保存的分頁開啟還原
       if (opts.restoreTabs && syncItems.session && res.data.session && Array.isArray(res.data.session.tabs) && res.data.session.tabs.length > 0) {
         const existingUrls = new Set(Array.from(tabs.values()).map((t) => t.url));
         let opened = 0;
@@ -3540,46 +5509,6 @@ if (gotSingleInstanceLock) {
       }
       sendState();
       return res;
-    });
-    ipcMain.handle('adblock:add-domain', (_e, domain) => {
-      try {
-        const added = adBlocker.addCustomDomain(domain);
-        broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
-        sendState();
-        return { ok: true, message: `已加入黑名單：${added}` };
-      } catch (err) {
-        return { ok: false, message: err.message };
-      }
-    });
-    ipcMain.on('adblock:remove-domain', (_e, domain) => {
-      adBlocker.removeCustomDomain(domain);
-      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
-      sendState();
-    });
-    ipcMain.handle('adblock:toggle-whitelist', (_e, host) => {
-      try {
-        const res = adBlocker.toggleWhitelistSite(host);
-        broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
-        sendState();
-        return {
-          ok: true,
-          ...res,
-          message: res.whitelisted
-            ? `已於 ${res.domain} 暫停攔截（重新載入生效）`
-            : `已於 ${res.domain} 恢復攔截（重新載入生效）`
-        };
-      } catch (err) {
-        return { ok: false, message: err.message };
-      }
-    });
-    ipcMain.on('adblock:remove-whitelist', (_e, domain) => {
-      adBlocker.removeWhitelistDomain(domain);
-      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
-      sendState();
-    });
-    ipcMain.on('adblock:clear-logs', () => {
-      adBlocker.clearLogs();
-      sendState();
     });
 
     app.on('activate', () => {
