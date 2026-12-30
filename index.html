@@ -988,6 +988,37 @@
     }
     .card-item.clickable { cursor: pointer; }
     .card-item.clickable:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .card-item.ext-disabled { opacity: 0.62; }
+    .pill-switch {
+      position: relative;
+      display: inline-block;
+      width: 34px;
+      height: 19px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .pill-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .pill-switch-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 19px;
+      background: var(--border-subtle);
+      transition: background-color 0.2s var(--ease-smooth);
+    }
+    .pill-switch-track::after {
+      content: "";
+      position: absolute;
+      left: 2.5px;
+      top: 2.5px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      transition: transform 0.22s var(--ease-spring);
+    }
+    .pill-switch input:checked + .pill-switch-track { background: var(--accent); }
+    .pill-switch input:checked + .pill-switch-track::after { transform: translateX(15px); }
     .card-meta { overflow: hidden; flex: 1; }
     .card-name { font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .card-name.read-done { text-decoration: line-through; opacity: 0.6; }
@@ -1174,7 +1205,7 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
         <button class="omni-action-btn zoom-pill" id="zoomBtn" title="點擊開啟縮放控制，中鍵重設 100%，滾輪可微調"></button>
-        <button class="omni-action-btn" id="adblockBtn" title="廣告與追蹤器攔截">
+        <button class="omni-action-btn" id="adblockBtn" title="廣告與追蹤器攔截（點擊開啟面板，右鍵一鍵暫停／恢復此站並重載）">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 17.92c-3.45-1.08-6-4.78-6-8.83V6.3l6-2.25 6 2.25v4.79c0 4.05-2.55 7.75-6 8.83z"/></svg>
           <span class="tiny-badge" id="adblockBadge"></span>
         </button>
@@ -1416,6 +1447,13 @@
             <span>隱藏空白廣告元素 (CSS)</span>
             <input type="checkbox" id="cosmeticToggle" style="width:16px;height:16px;cursor:pointer;" />
           </div>
+          <div class="switch-row" title="為影片播放器提供安全的空廣告回應與 IMA 模擬，避免播影片網站轉圈卡死">
+            <div class="card-meta">
+              <div class="card-name">影片播放防卡頓相容模式</div>
+              <div class="card-sub">以空回應替代影片前導廣告，減少播放器轉圈</div>
+            </div>
+            <input type="checkbox" id="videoCompatToggle" style="width:16px;height:16px;cursor:pointer;" />
+          </div>
           <div class="switch-row" id="siteWhitelistRow" style="display:none;">
             <div class="card-meta">
               <div class="card-name" id="siteWhitelistHost"></div>
@@ -1608,6 +1646,7 @@
     const updateApplyBtn = document.getElementById('updateApplyBtn');
     const adblockEngineHint = document.getElementById('adblockEngineHint');
     const cosmeticToggle = document.getElementById('cosmeticToggle');
+    const videoCompatToggle = document.getElementById('videoCompatToggle');
     const tabBarEl = document.getElementById('tabBar');
     const navBarEl = document.getElementById('navBar');
     const bookmarksBarEl = document.getElementById('bookmarksBar');
@@ -2085,6 +2124,11 @@
     }, { passive: false });
 
     adblockBtn.addEventListener('click', () => window.browserAPI.togglePanel('adblock'));
+    adblockBtn.addEventListener('contextmenu', async (e) => {
+      e.preventDefault();
+      if (!lastActiveHost) return;
+      await window.browserAPI.toggleAdblockWhitelist(lastActiveHost, true);
+    });
     bookmarkBtn.addEventListener('click', () => window.browserAPI.starBookmarkClick(anchorPos(bookmarkBtn, true)));
     splitBtn.addEventListener('click', () => window.browserAPI.openSplitButtonAction(anchorPos(splitBtn, true)));
     pipBtn.addEventListener('click', () => window.browserAPI.togglePiP());
@@ -2281,6 +2325,7 @@
     });
     adblockToggle.addEventListener('change', (e) => window.browserAPI.setAdblockEnabled(e.target.checked));
     cosmeticToggle.addEventListener('change', (e) => window.browserAPI.setAdblockCosmeticEnabled(e.target.checked));
+    videoCompatToggle.addEventListener('change', (e) => window.browserAPI.setAdblockVideoCompat(e.target.checked));
     document.getElementById('updateAdblockBtn').addEventListener('click', async () => {
       showStatus(adblockStatus, '正在下載最新 EasyList + EasyPrivacy 規則庫...', false);
       const res = await window.browserAPI.updateAdblockEngine();
@@ -2295,7 +2340,7 @@
     document.getElementById('updateDismissBtn').addEventListener('click', () => window.browserAPI.dismissUpdate());
     siteWhitelistBtn.addEventListener('click', async () => {
       if (!lastActiveHost) return;
-      const res = await window.browserAPI.toggleAdblockWhitelist(lastActiveHost);
+      const res = await window.browserAPI.toggleAdblockWhitelist(lastActiveHost, true);
       showStatus(adblockStatus, res.message, !res.ok);
     });
 
@@ -2914,9 +2959,13 @@
             ? String(state.activeBlockedCount)
             : '';
 
+      const enabledExtCount = state.extensions.filter((x) => x.enabled !== false).length;
       extBtn.classList.toggle('panel-active', state.activePanel === 'extensions');
-      extBadge.textContent = String(state.extensions.length);
-      extBadge.classList.toggle('show', state.extensions.length > 0);
+      extBtn.title = state.extensions.length > 0
+        ? `擴充功能（已啟用 ${enabledExtCount} / 共 ${state.extensions.length}）`
+        : '擴充功能';
+      extBadge.textContent = String(enabledExtCount);
+      extBadge.classList.toggle('show', enabledExtCount > 0);
 
       downloadsBtn.classList.toggle('panel-active', state.activePanel === 'downloads');
       dlBadge.textContent = String(state.activeDownloadCount || 0);
@@ -3229,8 +3278,10 @@
           extList.appendChild(empty);
         } else {
           state.extensions.forEach((ext) => {
+            const isEnabled = ext.enabled !== false;
+            const extKeyId = ext.key || ext.id;
             const item = document.createElement('div');
-            item.className = 'card-item';
+            item.className = 'card-item' + (isEnabled ? '' : ' ext-disabled');
             const meta = document.createElement('div');
             meta.className = 'card-meta';
             const name = document.createElement('div');
@@ -3238,7 +3289,10 @@
             name.textContent = ext.name;
             const sub = document.createElement('div');
             sub.className = 'card-sub';
-            sub.textContent = ext.description ? `v${ext.version} · ${ext.description}` : `v${ext.version} · ${ext.id}`;
+            const statusText = isEnabled ? '已啟用' : '已暫停';
+            sub.textContent = ext.description
+              ? `${statusText} · v${ext.version} · ${ext.description}`
+              : `${statusText} · v${ext.version}`;
             meta.append(name, sub);
 
             if (Array.isArray(ext.unsupportedApis) && ext.unsupportedApis.length > 0) {
@@ -3250,7 +3304,27 @@
 
             const actions = document.createElement('div');
             actions.className = 'card-actions';
-            const openUrl = ext.popupUrl || ext.optionsUrl;
+
+            const swLabel = document.createElement('label');
+            swLabel.className = 'pill-switch';
+            swLabel.title = isEnabled ? '點擊暫時停用此擴充功能' : '點擊重新啟用此擴充功能';
+            const swInput = document.createElement('input');
+            swInput.type = 'checkbox';
+            swInput.checked = isEnabled;
+            swInput.addEventListener('change', async () => {
+              swInput.disabled = true;
+              const res = await window.browserAPI.setExtensionEnabled(extKeyId, swInput.checked);
+              if (res && !res.ok && res.message) {
+                showStatus(extStatus, res.message, true);
+              }
+              swInput.disabled = false;
+            });
+            const swTrack = document.createElement('span');
+            swTrack.className = 'pill-switch-track';
+            swLabel.append(swInput, swTrack);
+            actions.appendChild(swLabel);
+
+            const openUrl = isEnabled ? (ext.popupUrl || ext.optionsUrl) : '';
             if (openUrl) {
               const openBtn = document.createElement('button');
               openBtn.className = 'action-btn compact';
@@ -3261,7 +3335,7 @@
             const delBtn = document.createElement('button');
             delBtn.className = 'action-btn danger';
             delBtn.textContent = '移除';
-            delBtn.addEventListener('click', () => window.browserAPI.removeExtension(ext.id));
+            delBtn.addEventListener('click', () => window.browserAPI.removeExtension(extKeyId));
             actions.appendChild(delBtn);
 
             item.append(meta, actions);
@@ -3277,6 +3351,7 @@
         lastAdblockKey = abKey;
         adblockToggle.checked = state.adblock.enabled;
         cosmeticToggle.checked = state.adblock.cosmeticEnabled !== false;
+        videoCompatToggle.checked = state.adblock.videoCompatMode !== false;
         tabBlockedNum.textContent = String(state.activeBlockedCount);
         totalBlockedNum.textContent = String(state.adblock.totalBlocked);
 
@@ -3291,8 +3366,8 @@
         if (state.activeHost) {
           siteWhitelistRow.style.display = 'flex';
           siteWhitelistHost.textContent = state.activeHost;
-          siteWhitelistDesc.textContent = siteWhitelisted ? '已加入白名單（略過攔截）' : '目前啟用攔截';
-          siteWhitelistBtn.textContent = siteWhitelisted ? '恢復攔截' : '暫停此站';
+          siteWhitelistDesc.textContent = siteWhitelisted ? '已加入白名單（略過攔截）' : '目前啟用攔截（影片卡住可一鍵暫停）';
+          siteWhitelistBtn.textContent = siteWhitelisted ? '恢復並重載' : '暫停並重載';
         } else {
           siteWhitelistRow.style.display = 'none';
         }

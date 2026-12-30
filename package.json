@@ -1,6 +1,6 @@
 {
   "name": "portolan",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Portolan — A lightweight portable Chromium-based browser with extensions, adblock & chrome web store support",
   "main": "main.js",
   "scripts": {

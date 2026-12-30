@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { FiltersEngine, Request } = require('@ghostery/adblocker');
 
 const DEFAULT_BLOCKED_DOMAINS = [
@@ -86,6 +87,124 @@ const RESOURCE_TYPE_MAP = {
   other: 'other'
 };
 
+// 影片播放器常見 VAST/VMAP 廣告標籤與 Google IMA SDK 辨識特徵
+const IMA_SDK_RE = /imasdk\.googleapis\.com\/js\/sdkloader\/ima3/i;
+const VAST_XML_RE = /(\/gampad\/ads|[?&](?:output=(?:xml_)?vast|vmap|vast|ad_tag|iu=)|\/(?:vast|vmap|preroll|midroll)(?:[/?#.]|$))/i;
+const VIDEO_STREAM_RE = /\.(m3u8|mpd|ts|m4s|mp4|webm|f4v)(\?|$)/i;
+
+// 輕量標準 Google IMA3 SDK 模擬層：讓 Video.js / JWPlayer / Shaka 等播放器立即收到「無廣告可播」事件並直接播放正片，不再無限轉圈
+const BUILTIN_IMA3_SHIM = `(function(){
+  var w = window;
+  w.google = w.google || {};
+  if (w.google.ima && w.google.ima.AdsLoader) return;
+  function EvtTarget(){ this._l = {}; }
+  EvtTarget.prototype.addEventListener = function(t, fn){ (this._l[t] = this._l[t] || []).push(fn); };
+  EvtTarget.prototype.removeEventListener = function(t, fn){ if (!this._l[t]) return; this._l[t] = this._l[t].filter(function(f){ return f !== fn; }); };
+  EvtTarget.prototype._emit = function(t, ev){ (this._l[t] || []).slice().forEach(function(fn){ try { fn(ev); } catch(e){} }); };
+
+  function AdError(msg){ this._m = msg || 'No ads'; }
+  AdError.prototype.getMessage = function(){ return this._m; };
+  AdError.prototype.getErrorCode = function(){ return 1009; };
+  AdError.prototype.getVastErrorCode = function(){ return 303; };
+  AdError.prototype.getType = function(){ return 'adLoadError'; };
+
+  function AdErrorEvent(err){ this.type = 'adError'; this._err = err || new AdError(); }
+  AdErrorEvent.Type = { AD_ERROR: 'adError' };
+  AdErrorEvent.prototype.getError = function(){ return this._err; };
+  AdErrorEvent.prototype.getUserRequestContext = function(){ return null; };
+
+  function AdEvent(type){ this.type = type; }
+  AdEvent.Type = {
+    ALL_ADS_COMPLETED: 'allAdsCompleted', CONTENT_PAUSE_REQUESTED: 'contentPauseRequested',
+    CONTENT_RESUME_REQUESTED: 'contentResumeRequested', COMPLETE: 'complete',
+    LOADED: 'loaded', STARTED: 'started', SKIPPED: 'skipped', CLICK: 'click',
+    FIRST_QUARTILE: 'firstQuartile', MIDPOINT: 'midpoint', THIRD_QUARTILE: 'thirdQuartile'
+  };
+  AdEvent.prototype.getAd = function(){ return null; };
+  AdEvent.prototype.getAdData = function(){ return {}; };
+
+  function AdsManager(){ EvtTarget.call(this); }
+  AdsManager.prototype = Object.create(EvtTarget.prototype);
+  AdsManager.prototype.init = function(){};
+  AdsManager.prototype.start = function(){
+    var self = this;
+    setTimeout(function(){
+      self._emit('contentResumeRequested', new AdEvent('contentResumeRequested'));
+      self._emit('allAdsCompleted', new AdEvent('allAdsCompleted'));
+    }, 0);
+  };
+  AdsManager.prototype.resize = function(){};
+  AdsManager.prototype.destroy = function(){};
+  AdsManager.prototype.stop = function(){};
+  AdsManager.prototype.pause = function(){};
+  AdsManager.prototype.resume = function(){};
+  AdsManager.prototype.setVolume = function(){};
+  AdsManager.prototype.getVolume = function(){ return 0; };
+  AdsManager.prototype.getRemainingTime = function(){ return 0; };
+  AdsManager.prototype.getCuePoints = function(){ return []; };
+
+  function AdsManagerLoadedEvent(){ this.type = 'adsManagerLoaded'; }
+  AdsManagerLoadedEvent.Type = { ADS_MANAGER_LOADED: 'adsManagerLoaded' };
+  AdsManagerLoadedEvent.prototype.getAdsManager = function(){ return new AdsManager(); };
+  AdsManagerLoadedEvent.prototype.getUserRequestContext = function(){ return null; };
+
+  function AdsLoader(){ EvtTarget.call(this); }
+  AdsLoader.prototype = Object.create(EvtTarget.prototype);
+  AdsLoader.prototype.requestAds = function(){
+    var self = this;
+    setTimeout(function(){
+      if ((self._l['adError'] || []).length > 0) {
+        self._emit('adError', new AdErrorEvent(new AdError('Ad skipped by Portolan')));
+      } else {
+        self._emit('adsManagerLoaded', new AdsManagerLoadedEvent());
+      }
+    }, 10);
+  };
+  AdsLoader.prototype.contentComplete = function(){};
+  AdsLoader.prototype.destroy = function(){};
+  AdsLoader.prototype.getSettings = function(){ return w.google.ima.settings; };
+
+  function AdDisplayContainer(){}
+  AdDisplayContainer.prototype.initialize = function(){};
+  AdDisplayContainer.prototype.destroy = function(){};
+
+  function AdsRequest(){}
+  AdsRequest.prototype.setAdWillAutoPlay = function(){};
+  AdsRequest.prototype.setAdWillPlayMuted = function(){};
+
+  function AdsRenderingSettings(){}
+  function ImaSdkSettings(){}
+  ImaSdkSettings.VpaidMode = { DISABLED: 0, ENABLED: 1, INSECURE: 2 };
+  ImaSdkSettings.prototype.setLocale = function(){};
+  ImaSdkSettings.prototype.setVpaidMode = function(){};
+  ImaSdkSettings.prototype.setAutoPlayAdBreaks = function(){};
+  ImaSdkSettings.prototype.setDisableCustomPlaybackForIOS10Plus = function(){};
+  ImaSdkSettings.prototype.setPlayerType = function(){};
+  ImaSdkSettings.prototype.setPlayerVersion = function(){};
+  ImaSdkSettings.prototype.setNumRedirects = function(){};
+  ImaSdkSettings.prototype.setSessionId = function(){};
+
+  w.google.ima = {
+    VERSION: '3.0.0',
+    AdDisplayContainer: AdDisplayContainer,
+    AdsLoader: AdsLoader,
+    AdsRequest: AdsRequest,
+    AdsRenderingSettings: AdsRenderingSettings,
+    AdError: AdError,
+    AdErrorEvent: AdErrorEvent,
+    AdEvent: AdEvent,
+    AdsManagerLoadedEvent: AdsManagerLoadedEvent,
+    ImaSdkSettings: ImaSdkSettings,
+    OmidAccessMode: { FULL: 'full', DOMAIN: 'domain', LIMITED: 'limited' },
+    UiElements: { AD_ATTRIBUTION: 'adAttribution', COUNTDOWN: 'countdown' },
+    ViewMode: { NORMAL: 'normal', FULLSCREEN: 'fullscreen' },
+    settings: new ImaSdkSettings()
+  };
+})();`;
+
+const EMPTY_VAST_XML = '<?xml version="1.0" encoding="UTF-8"?><VAST version="3.0"></VAST>';
+const TINY_TRANSPARENT_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
 class AdBlocker {
   constructor(userDataDir) {
     this.userDataDir = userDataDir;
@@ -93,6 +212,7 @@ class AdBlocker {
     this.engineCacheFile = path.join(userDataDir, 'adblock-engine.bin');
     this.enabled = true;
     this.cosmeticEnabled = true;
+    this.videoCompatMode = true; // 影片播放防卡頓相容模式（以安全空回應／IMA 模擬回應取代暴力斷線）
     this.customDomains = [];
     this.whitelistDomains = [];
     this.domainSet = new Set();
@@ -101,10 +221,11 @@ class AdBlocker {
     this.recentBlocked = [];
 
     this.engine = null;
-    this.engineStatus = 'loading'; // 'loading' | 'ready' | 'fallback' | 'updating'
+    this.engineStatus = 'loading';
     this.engineUpdatedAt = 0;
     this.engineError = '';
     this._onStatusChange = null;
+    this.dynamicShims = new Map(); // key -> { body: Buffer|string, contentType: string }
 
     this._loadConfig();
     this._rebuildSets();
@@ -117,6 +238,7 @@ class AdBlocker {
         const data = JSON.parse(fs.readFileSync(this.configFile, 'utf-8'));
         if (typeof data.enabled === 'boolean') this.enabled = data.enabled;
         if (typeof data.cosmeticEnabled === 'boolean') this.cosmeticEnabled = data.cosmeticEnabled;
+        if (typeof data.videoCompatMode === 'boolean') this.videoCompatMode = data.videoCompatMode;
         if (Array.isArray(data.customDomains)) {
           this.customDomains = Array.from(
             new Set(data.customDomains.map((d) => this._cleanDomain(d)).filter(Boolean))
@@ -144,6 +266,7 @@ class AdBlocker {
       {
         enabled: this.enabled,
         cosmeticEnabled: this.cosmeticEnabled,
+        videoCompatMode: this.videoCompatMode,
         customDomains: this.customDomains,
         whitelistDomains: this.whitelistDomains,
         engineUpdatedAt: this.engineUpdatedAt
@@ -200,7 +323,6 @@ class AdBlocker {
     if (typeof this._onStatusChange === 'function') this._onStatusChange();
 
     try {
-      // 載入 EasyList + EasyPrivacy + Peter Lowe + uBlock + AdGuard 完整預編譯規則庫（含元素隱藏）
       const engine = await FiltersEngine.fromPrebuiltAdsAndTracking(fetch);
       const serialized = engine.serialize();
       const tmpBin = `${this.engineCacheFile}.tmp`;
@@ -285,34 +407,110 @@ class AdBlocker {
     return Boolean(host && this._hostMatchesSet(host, this.whitelistSet));
   }
 
-  shouldBlock(urlString, resourceType, pageHost = '', pageUrl = '') {
-    if (!this.enabled) return false;
-    if (resourceType === 'mainFrame') return false;
+  _registerDynamicShim(redirectObj) {
+    if (!redirectObj || !redirectObj.contentType) return null;
+    const rawBody = typeof redirectObj.body === 'string' ? redirectObj.body : '';
+    const ct = String(redirectObj.contentType);
+    const isBase64 = /;base64$/i.test(ct);
+    const cleanCt = ct.replace(/;base64$/i, '').trim() || 'text/plain';
+    const key = crypto.createHash('md5').update(cleanCt + '|' + rawBody).digest('hex').slice(0, 16);
+    if (!this.dynamicShims.has(key)) {
+      if (this.dynamicShims.size > 120) this.dynamicShims.clear();
+      this.dynamicShims.set(key, {
+        body: isBase64 ? Buffer.from(rawBody, 'base64') : Buffer.from(rawBody, 'utf-8'),
+        contentType: cleanCt
+      });
+    }
+    return `portolan-asset://adblock-shim/dyn-${key}`;
+  }
+
+  // 供 main.js 的 portolan-asset://adblock-shim/<name> 協定處理器呼叫
+  getShimResponse(shimName) {
+    const clean = String(shimName || '').replace(/^\/+/, '');
+    if (clean === 'ima3.js') {
+      return { body: BUILTIN_IMA3_SHIM, contentType: 'application/javascript; charset=utf-8' };
+    }
+    if (clean === 'vast.xml') {
+      return { body: EMPTY_VAST_XML, contentType: 'application/xml; charset=utf-8' };
+    }
+    if (clean === 'noop.js') {
+      return { body: '/* portolan noop */', contentType: 'application/javascript; charset=utf-8' };
+    }
+    if (clean === 'noop.json') {
+      return { body: '{}', contentType: 'application/json; charset=utf-8' };
+    }
+    if (clean === 'noop.gif') {
+      return { body: TINY_TRANSPARENT_GIF, contentType: 'image/gif' };
+    }
+    if (clean.startsWith('dyn-')) {
+      const entry = this.dynamicShims.get(clean.slice(4));
+      if (entry) return entry;
+    }
+    return { body: '', contentType: 'text/plain; charset=utf-8' };
+  }
+
+  // 決定如何處理被攔截請求：對於影片廣告 SDK 與 VAST 標籤改以安全替代回應取代暴力斷線，避免播放器轉圈卡死
+  _resolveBlockOutcome(urlString, resourceType, engineRedirect) {
+    if (!this.videoCompatMode) {
+      return { action: 'cancel' };
+    }
+
+    // 1. 優先偵測 Google IMA3 影片廣告 SDK（比空白 noopjs 更完整，能直接通知播放器略過前導廣告並開始播正片）
+    if (IMA_SDK_RE.test(urlString)) {
+      return { action: 'redirect', redirectURL: 'portolan-asset://adblock-shim/ima3.js' };
+    }
+
+    // 2. 若 Ghostery / EasyList / uBlock 規則本身提供了 redirect 替代資源，優先使用
+    if (engineRedirect) {
+      const shimUrl = this._registerDynamicShim(engineRedirect);
+      if (shimUrl) return { action: 'redirect', redirectURL: shimUrl };
+    }
+
+    // 3. 影片播放器 VAST / VMAP 廣告 XML 請求 -> 回傳合法空白 VAST 3.0 XML，播放器立即開始播正片
+    if ((resourceType === 'xhr' || resourceType === 'other' || resourceType === 'subFrame') && VAST_XML_RE.test(urlString)) {
+      return { action: 'redirect', redirectURL: 'portolan-asset://adblock-shim/vast.xml' };
+    }
+
+    return { action: 'cancel' };
+  }
+
+  evaluateRequest(urlString, resourceType, pageHost = '', pageUrl = '') {
+    if (!this.enabled) return { action: 'allow' };
+    if (resourceType === 'mainFrame') return { action: 'allow' };
     if (!urlString.startsWith('http://') && !urlString.startsWith('https://')) {
-      return false;
+      return { action: 'allow' };
     }
 
     if (pageHost && this._hostMatchesSet(pageHost, this.whitelistSet)) {
-      return false;
+      return { action: 'allow' };
     }
 
     let parsed;
     try {
       parsed = new URL(urlString);
     } catch {
-      return false;
+      return { action: 'allow' };
     }
 
     if (this._isProtectedRequest(urlString, parsed.hostname)) {
-      return false;
+      return { action: 'allow' };
     }
 
-    // 1. 自訂黑名單優先攔截
+    // 1. 使用者自訂黑名單優先攔截
     if (this.customDomains.length > 0 && this._hostMatchesSet(parsed.hostname, new Set(this.customDomains))) {
-      return true;
+      return this._resolveBlockOutcome(urlString, resourceType, null);
     }
 
-    // 2. Ghostery / EasyList / EasyPrivacy 完整引擎比對
+    // 2. 影片相容保護：避免誤傷同站或正片串流媒體分片（m3u8 / mpd / ts / m4s）
+    if (this.videoCompatMode && resourceType === 'media' && VIDEO_STREAM_RE.test(parsed.pathname)) {
+      const reqRoot = this._extractRootDomain(parsed.hostname);
+      const pageRoot = pageHost ? this._extractRootDomain(pageHost) : '';
+      if (pageRoot && reqRoot === pageRoot) {
+        return { action: 'allow' };
+      }
+    }
+
+    // 3. Ghostery / EasyList / EasyPrivacy / uBlock 完整引擎比對（載入完成後即作為權威規則庫，不再以粗略備援網域誤殺已放行端點）
     if (this.engine) {
       try {
         const mappedType = RESOURCE_TYPE_MAP[resourceType] || 'other';
@@ -322,28 +520,46 @@ class AdBlocker {
           type: mappedType
         });
         const result = this.engine.match(req);
-        if (result && result.match) return true;
+        if (result && result.exception) {
+          return { action: 'allow' };
+        }
+        if (result && result.match) {
+          return this._resolveBlockOutcome(urlString, resourceType, result.redirect);
+        }
+        return { action: 'allow' };
       } catch {}
     }
 
-    // 3. 輕量備援網域與路徑規則
-    if (this._hostMatchesSet(parsed.hostname, this.domainSet)) return true;
+    // 4. 僅在尚未下載完整引擎時使用輕量離線備援規則
+    if (this._hostMatchesSet(parsed.hostname, this.domainSet)) {
+      return this._resolveBlockOutcome(urlString, resourceType, null);
+    }
     const pathAndQuery = parsed.pathname + parsed.search;
-    return BLOCKED_PATH_PATTERNS.some((regex) => regex.test(pathAndQuery));
+    if (BLOCKED_PATH_PATTERNS.some((regex) => regex.test(pathAndQuery))) {
+      return this._resolveBlockOutcome(urlString, resourceType, null);
+    }
+
+    return { action: 'allow' };
   }
 
-  // 取得指定網頁的元素隱藏 CSS（移除空白廣告框與蓋板）
-  getCosmeticCss(pageUrl) {
-    if (!this.enabled || !this.cosmeticEnabled || !this.engine || !pageUrl) return '';
-    if (!/^https?:\/\//i.test(pageUrl)) return '';
+  shouldBlock(urlString, resourceType, pageHost = '', pageUrl = '') {
+    return this.evaluateRequest(urlString, resourceType, pageHost, pageUrl).action !== 'allow';
+  }
+
+  // 取得指定網頁的元素隱藏 CSS 與反防廣告偵測 Scriptlets（同步相容舊介面 getCosmeticCss）
+  getCosmeticPayload(pageUrl) {
+    if (!this.enabled || !this.engine || !pageUrl) return { styles: '', scripts: [] };
+    if (!this.cosmeticEnabled && !this.videoCompatMode) return { styles: '', scripts: [] };
+    if (!/^https?:\/\//i.test(pageUrl)) return { styles: '', scripts: [] };
+
     let parsed;
     try {
       parsed = new URL(pageUrl);
     } catch {
-      return '';
+      return { styles: '', scripts: [] };
     }
-    if (this._isProtectedRequest(pageUrl, parsed.hostname)) return '';
-    if (this._hostMatchesSet(parsed.hostname, this.whitelistSet)) return '';
+    if (this._isProtectedRequest(pageUrl, parsed.hostname)) return { styles: '', scripts: [] };
+    if (this._hostMatchesSet(parsed.hostname, this.whitelistSet)) return { styles: '', scripts: [] };
 
     try {
       const hostname = parsed.hostname.toLowerCase();
@@ -352,16 +568,23 @@ class AdBlocker {
         url: pageUrl,
         hostname,
         domain,
-        getBaseRules: true,
-        getInjectionRules: false,
+        getBaseRules: this.cosmeticEnabled,
+        getInjectionRules: this.videoCompatMode,
         getExtendedRules: false,
         getRulesFromDOM: false,
         getRulesFromHostname: true
       });
-      return (res && res.styles) || '';
+      return {
+        styles: this.cosmeticEnabled && res && res.styles ? res.styles : '',
+        scripts: this.videoCompatMode && res && Array.isArray(res.scripts) ? res.scripts : []
+      };
     } catch {
-      return '';
+      return { styles: '', scripts: [] };
     }
+  }
+
+  getCosmeticCss(pageUrl) {
+    return this.getCosmeticPayload(pageUrl).styles;
   }
 
   attach(ses, onBlocked, getPageInfo) {
@@ -384,7 +607,8 @@ class AdBlocker {
         } catch {}
       }
 
-      if (this.shouldBlock(details.url, details.resourceType, pageHost, pageUrl)) {
+      const outcome = this.evaluateRequest(details.url, details.resourceType, pageHost, pageUrl);
+      if (outcome.action !== 'allow') {
         this.totalBlocked += 1;
 
         let host = details.url;
@@ -395,7 +619,7 @@ class AdBlocker {
         this.recentBlocked.unshift({
           host,
           url: details.url,
-          type: details.resourceType,
+          type: outcome.action === 'redirect' ? `${details.resourceType} (相容替代)` : details.resourceType,
           time: new Date().toLocaleTimeString('zh-TW', { hour12: false })
         });
         if (this.recentBlocked.length > 30) {
@@ -404,6 +628,9 @@ class AdBlocker {
 
         if (typeof onBlocked === 'function') {
           onBlocked(details.webContentsId);
+        }
+        if (outcome.action === 'redirect' && outcome.redirectURL) {
+          return callback({ redirectURL: outcome.redirectURL });
         }
         return callback({ cancel: true });
       }
@@ -419,6 +646,11 @@ class AdBlocker {
 
   setCosmeticEnabled(flag) {
     this.cosmeticEnabled = Boolean(flag);
+    this._saveConfig();
+  }
+
+  setVideoCompatMode(flag) {
+    this.videoCompatMode = Boolean(flag);
     this._saveConfig();
   }
 
@@ -472,6 +704,7 @@ class AdBlocker {
     return {
       enabled: this.enabled,
       cosmeticEnabled: this.cosmeticEnabled,
+      videoCompatMode: this.videoCompatMode,
       customDomains: this.customDomains,
       whitelistDomains: this.whitelistDomains
     };
@@ -481,6 +714,7 @@ class AdBlocker {
     if (!data || typeof data !== 'object') return;
     if (typeof data.enabled === 'boolean') this.enabled = data.enabled;
     if (typeof data.cosmeticEnabled === 'boolean') this.cosmeticEnabled = data.cosmeticEnabled;
+    if (typeof data.videoCompatMode === 'boolean') this.videoCompatMode = data.videoCompatMode;
     if (Array.isArray(data.customDomains)) {
       this.customDomains = Array.from(new Set(data.customDomains.map((d) => this._cleanDomain(d)).filter(Boolean)));
     }
@@ -495,6 +729,7 @@ class AdBlocker {
     return {
       enabled: this.enabled,
       cosmeticEnabled: this.cosmeticEnabled,
+      videoCompatMode: this.videoCompatMode,
       engineStatus: this.engineStatus,
       engineUpdatedAt: this.engineUpdatedAt,
       engineError: this.engineError,

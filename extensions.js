@@ -25,9 +25,12 @@ const UNSUPPORTED_ELECTRON_PERMS = new Set([
 class ExtensionManager {
   constructor(userDataDir) {
     this.extensionsDir = path.join(userDataDir, 'Extensions');
+    this.stateFile = path.join(userDataDir, 'extensions-state.json');
     fs.mkdirSync(this.extensionsDir, { recursive: true });
     this.session = null;
-    this.loaded = new Map();
+    this.entries = new Map(); // folderKey (basename) -> extension info { key, id, enabled, ... }
+    this.disabledFolders = new Set();
+    this._loadState();
   }
 
   attach(ses) {
@@ -37,6 +40,31 @@ class ExtensionManager {
   _extApi() {
     if (!this.session) throw new Error('Session 尚未初始化');
     return this.session.extensions || this.session;
+  }
+
+  _loadState() {
+    try {
+      if (fs.existsSync(this.stateFile)) {
+        const raw = JSON.parse(fs.readFileSync(this.stateFile, 'utf-8'));
+        if (Array.isArray(raw.disabledFolders)) {
+          this.disabledFolders = new Set(raw.disabledFolders.filter((x) => typeof x === 'string' && x));
+        }
+      }
+    } catch (err) {
+      console.error('讀取擴充開關狀態失敗:', err.message);
+    }
+  }
+
+  _saveState() {
+    const tmp = `${this.stateFile}.tmp`;
+    const payload = JSON.stringify({ disabledFolders: Array.from(this.disabledFolders) }, null, 2);
+    try {
+      fs.writeFileSync(tmp, payload, 'utf-8');
+      fs.renameSync(tmp, this.stateFile);
+    } catch {
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch {}
+      try { fs.writeFileSync(this.stateFile, payload, 'utf-8'); } catch {}
+    }
   }
 
   _sanitizeName(raw) {
@@ -128,11 +156,32 @@ class ExtensionManager {
     return null;
   }
 
-  _readManifestMeta(manifestDir, extId) {
+  _resolveLocalizedMsg(manifestDir, rawStr, defaultLocale) {
+    if (typeof rawStr !== 'string') return '';
+    const m = rawStr.match(/^__MSG_([A-Za-z0-9_@]+)__$/);
+    if (!m) return rawStr;
+    const msgKey = m[1];
+    const candidates = ['zh_TW', 'zh_CN', defaultLocale, 'en', 'en_US'].filter(Boolean);
+    for (const loc of candidates) {
+      const p = path.join(manifestDir, '_locales', loc, 'messages.json');
+      if (!fs.existsSync(p)) continue;
+      try {
+        const dict = JSON.parse(fs.readFileSync(p, 'utf-8'));
+        const entry = dict[msgKey] || dict[msgKey.toLowerCase()];
+        if (entry && typeof entry.message === 'string' && entry.message.trim()) {
+          return entry.message.trim();
+        }
+      } catch {}
+    }
+    return '';
+  }
+
+  _readManifestMeta(manifestDir, extId = '') {
     try {
       const manifest = JSON.parse(
         fs.readFileSync(path.join(manifestDir, 'manifest.json'), 'utf-8')
       );
+      const defLoc = manifest.default_locale || 'en';
       const popupRel =
         (manifest.action && manifest.action.default_popup) ||
         (manifest.browser_action && manifest.browser_action.default_popup) ||
@@ -144,25 +193,54 @@ class ExtensionManager {
         '';
 
       const toExtUrl = (rel) => {
-        if (!rel || typeof rel !== 'string') return '';
+        if (!extId || !rel || typeof rel !== 'string') return '';
         const cleaned = rel.replace(/^\/+/, '');
         return `chrome-extension://${extId}/${cleaned}`;
       };
 
       const perms = Array.isArray(manifest.permissions) ? manifest.permissions : [];
       const unsupportedApis = perms.filter((p) => typeof p === 'string' && UNSUPPORTED_ELECTRON_PERMS.has(p));
+      const resolvedName = this._resolveLocalizedMsg(manifestDir, manifest.name, defLoc);
+      const resolvedDesc = this._resolveLocalizedMsg(manifestDir, manifest.description, defLoc);
 
       return {
-        description: typeof manifest.description === 'string' && !manifest.description.startsWith('__MSG_')
-          ? manifest.description
-          : '',
+        name: resolvedName || '',
+        version: typeof manifest.version === 'string' ? manifest.version : '0.0.0',
+        description: resolvedDesc || '',
         popupUrl: toExtUrl(popupRel),
         optionsUrl: toExtUrl(optionsRel),
         unsupportedApis
       };
     } catch {
-      return { description: '', popupUrl: '', optionsUrl: '', unsupportedApis: [] };
+      return { name: '', version: '0.0.0', description: '', popupUrl: '', optionsUrl: '', unsupportedApis: [] };
     }
+  }
+
+  _folderKey(extDir) {
+    return path.basename(path.resolve(extDir));
+  }
+
+  _registerDisabledFromDirectory(extDir) {
+    const manifestDir = this._findManifestDir(extDir);
+    if (!manifestDir) return null;
+    const key = this._folderKey(extDir);
+    const meta = this._readManifestMeta(manifestDir, '');
+    const info = {
+      key,
+      id: key, // 未載入時以穩定目錄名識別，啟用後會替換為 Electron runtime ID
+      runtimeId: '',
+      cwsId: this._extractCwsIdFromFolder(extDir),
+      name: meta.name || key,
+      version: meta.version || '0.0.0',
+      description: meta.description,
+      popupUrl: '',
+      optionsUrl: '',
+      unsupportedApis: meta.unsupportedApis,
+      enabled: false,
+      path: extDir
+    };
+    this.entries.set(key, info);
+    return info;
   }
 
   async _loadFromDirectory(extDir) {
@@ -171,28 +249,38 @@ class ExtensionManager {
       throw new Error('資料夾內找不到 manifest.json');
     }
 
+    const key = this._folderKey(extDir);
     const ext = await this._extApi().loadExtension(manifestDir, {
       allowFileAccess: true
     });
 
-    const prev = this.loaded.get(ext.id);
-    if (prev && path.resolve(prev.path) !== path.resolve(extDir)) {
-      this._safeRemoveDir(prev.path);
+    // 若同一個 runtimeId 已存在於其他舊資料夾，清理重複舊版本
+    for (const [otherKey, otherInfo] of Array.from(this.entries.entries())) {
+      if (otherKey !== key && otherInfo.runtimeId && otherInfo.runtimeId === ext.id) {
+        this._safeRemoveDir(otherInfo.path);
+        this.entries.delete(otherKey);
+        this.disabledFolders.delete(otherKey);
+      }
     }
 
     const meta = this._readManifestMeta(manifestDir, ext.id);
     const info = {
+      key,
       id: ext.id,
+      runtimeId: ext.id,
       cwsId: this._extractCwsIdFromFolder(extDir),
-      name: ext.name || path.basename(extDir),
-      version: ext.version || '0.0.0',
+      name: ext.name || meta.name || key,
+      version: ext.version || meta.version || '0.0.0',
       description: meta.description,
       popupUrl: meta.popupUrl,
       optionsUrl: meta.optionsUrl,
       unsupportedApis: meta.unsupportedApis,
+      enabled: true,
       path: extDir
     };
-    this.loaded.set(ext.id, info);
+    this.disabledFolders.delete(key);
+    this._saveState();
+    this.entries.set(key, info);
     return info;
   }
 
@@ -200,6 +288,17 @@ class ExtensionManager {
     const base = path.basename(extDir).toLowerCase();
     const m = base.match(/^cws_([a-p]{32})_/);
     return m ? m[1] : '';
+  }
+
+  _findEntryByIdOrKey(idOrKey) {
+    if (!idOrKey) return null;
+    if (this.entries.has(idOrKey)) return this.entries.get(idOrKey);
+    for (const info of this.entries.values()) {
+      if (info.id === idOrKey || info.runtimeId === idOrKey || info.key === idOrKey) {
+        return info;
+      }
+    }
+    return null;
   }
 
   static parseWebStoreExtensionId(input) {
@@ -224,8 +323,8 @@ class ExtensionManager {
   isInstalledByCwsId(cwsId) {
     if (!cwsId) return false;
     const lower = cwsId.toLowerCase();
-    for (const info of this.loaded.values()) {
-      if (info.id === lower || info.cwsId === lower) return true;
+    for (const info of this.entries.values()) {
+      if (info.id === lower || info.runtimeId === lower || info.cwsId === lower) return true;
     }
     return false;
   }
@@ -273,7 +372,6 @@ class ExtensionManager {
     });
   }
 
-  // 直接從 Chrome 線上應用程式商店下載 CRX3 並安裝至攜帶目錄
   async installFromChromeWebStore(inputOrId, chromeVersion = process.versions.chrome || '134.0.0.0') {
     const extId = ExtensionManager.parseWebStoreExtensionId(inputOrId);
     if (!extId) {
@@ -304,16 +402,66 @@ class ExtensionManager {
 
   async loadAllInstalled() {
     const entries = fs.readdirSync(this.extensionsDir, { withFileTypes: true });
+    const existingKeys = new Set();
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      existingKeys.add(entry.name);
       const fullPath = path.join(this.extensionsDir, entry.name);
+      if (this.disabledFolders.has(entry.name)) {
+        try {
+          this._registerDisabledFromDirectory(fullPath);
+        } catch (err) {
+          console.error(`讀取已停用擴充資訊失敗 (${entry.name}):`, err.message);
+        }
+        continue;
+      }
       try {
         await this._loadFromDirectory(fullPath);
       } catch (err) {
         console.error(`載入擴充功能失敗 (${entry.name}):`, err.message);
       }
     }
+
+    // 清理已不存在於磁碟的舊停用紀錄
+    let cleaned = false;
+    for (const k of Array.from(this.disabledFolders)) {
+      if (!existingKeys.has(k)) {
+        this.disabledFolders.delete(k);
+        cleaned = true;
+      }
+    }
+    if (cleaned) this._saveState();
+
     return this.list();
+  }
+
+  async setEnabled(idOrKey, enabled) {
+    const info = this._findEntryByIdOrKey(idOrKey);
+    if (!info) throw new Error('找不到指定的擴充功能');
+
+    const wantEnabled = Boolean(enabled);
+    if (info.enabled === wantEnabled) return info;
+
+    if (!wantEnabled) {
+      if (info.runtimeId) {
+        try {
+          this._extApi().removeExtension(info.runtimeId);
+        } catch (err) {
+          console.error('暫時停用擴充功能錯誤:', err.message);
+        }
+      }
+      this.disabledFolders.add(info.key);
+      this._saveState();
+      info.enabled = false;
+      info.runtimeId = '';
+      info.id = info.key;
+      info.popupUrl = '';
+      info.optionsUrl = '';
+      return info;
+    }
+
+    // 重新啟用：立即載入回目前 Electron Session
+    return await this._loadFromDirectory(info.path);
   }
 
   async installFromCrx(archiveFilePath) {
@@ -357,23 +505,27 @@ class ExtensionManager {
     }
   }
 
-  remove(id) {
-    const info = this.loaded.get(id);
+  remove(idOrKey) {
+    const info = this._findEntryByIdOrKey(idOrKey);
     if (!info) return false;
 
-    try {
-      this._extApi().removeExtension(id);
-    } catch (err) {
-      console.error('卸載擴充功能錯誤:', err.message);
+    if (info.enabled && info.runtimeId) {
+      try {
+        this._extApi().removeExtension(info.runtimeId);
+      } catch (err) {
+        console.error('卸載擴充功能錯誤:', err.message);
+      }
     }
 
     this._safeRemoveDir(info.path);
-    this.loaded.delete(id);
+    this.entries.delete(info.key);
+    this.disabledFolders.delete(info.key);
+    this._saveState();
     return true;
   }
 
   list() {
-    return Array.from(this.loaded.values());
+    return Array.from(this.entries.values());
   }
 }
 

@@ -1928,9 +1928,16 @@ function buildViewForTab(tab, isInternal) {
 
   wc.on('dom-ready', () => {
     if (!tabs.has(tab.id) || tab.isInternal) return;
-    const css = adBlocker.getCosmeticCss(tab.url);
-    if (css) {
-      wc.insertCSS(css).catch(() => {});
+    const { styles, scripts } = adBlocker.getCosmeticPayload(tab.url);
+    if (styles) {
+      wc.insertCSS(styles).catch(() => {});
+    }
+    if (Array.isArray(scripts) && scripts.length > 0) {
+      for (const scriptBody of scripts.slice(0, 12)) {
+        if (typeof scriptBody === 'string' && scriptBody.trim()) {
+          wc.executeJavaScript(`try {\n${scriptBody}\n} catch (e) {}`).catch(() => {});
+        }
+      }
     }
   });
 
@@ -4536,6 +4543,19 @@ if (gotSingleInstanceLock) {
     protocol.handle('portolan-asset', (request) => {
       try {
         const url = new URL(request.url);
+        if (url.hostname === 'adblock-shim') {
+          const shim = adBlocker.getShimResponse(url.pathname);
+          const reqOrigin = request.headers.get('origin');
+          const headers = {
+            'content-type': shim.contentType || 'text/plain; charset=utf-8',
+            'access-control-allow-origin': reqOrigin || '*',
+            'cache-control': 'no-store'
+          };
+          if (reqOrigin) {
+            headers['access-control-allow-credentials'] = 'true';
+          }
+          return new Response(shim.body, { status: 200, headers });
+        }
         if (url.hostname === 'error') {
           const targetUrl = url.searchParams.get('url') || '';
           const code = url.searchParams.get('code') || '';
@@ -5370,6 +5390,23 @@ if (gotSingleInstanceLock) {
       return { ok: removed };
     });
 
+    ipcMain.handle('ext:set-enabled', async (_e, idOrKey, enabled) => {
+      try {
+        const info = await extManager.setEnabled(idOrKey, Boolean(enabled));
+        updateActiveViewBounds();
+        sendState();
+        showShellToast(
+          info.enabled
+            ? `已啟用擴充功能「${info.name}」`
+            : `已暫時停用擴充功能「${info.name}」（重整網頁後完全生效）`
+        );
+        return { ok: true, ext: info };
+      } catch (err) {
+        showShellToast(`切換擴充狀態失敗：${err.message}`, true);
+        return { ok: false, message: err.message };
+      }
+    });
+
     // 廣告攔截 IPC
     ipcMain.handle('adblock:get', () => adBlocker.getState());
     ipcMain.on('adblock:toggle', (_e, enabled) => {
@@ -5381,6 +5418,12 @@ if (gotSingleInstanceLock) {
       adBlocker.setCosmeticEnabled(enabled);
       broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
       sendState();
+    });
+    ipcMain.on('adblock:toggle-video-compat', (_e, enabled) => {
+      adBlocker.setVideoCompatMode(enabled);
+      broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
+      sendState();
+      showShellToast(enabled ? '已開啟影片播放防卡頓相容模式（重整網頁生效）' : '已關閉影片播放相容模式');
     });
     ipcMain.handle('adblock:update-engine', async () => {
       const res = await adBlocker.updateEngine();
@@ -5407,17 +5450,23 @@ if (gotSingleInstanceLock) {
       broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
       sendState();
     });
-    ipcMain.handle('adblock:toggle-whitelist', (_e, host) => {
+    ipcMain.handle('adblock:toggle-whitelist', (_e, host, autoReload = true) => {
       try {
         const res = adBlocker.toggleWhitelistSite(host);
         broadcastInternal({ type: 'adblock', adblock: adBlocker.getState() });
         sendState();
+        const activeTab = activeTabId ? tabs.get(activeTabId) : null;
+        if (autoReload && activeTab && !activeTab.isInternal && getHostname(activeTab.url)) {
+          reloadTab(activeTab, false);
+        }
+        const msg = res.whitelisted
+          ? `已於 ${res.domain} 暫停攔截${autoReload ? '並重新載入' : '（重新載入生效）'}`
+          : `已於 ${res.domain} 恢復攔截${autoReload ? '並重新載入' : '（重新載入生效）'}`;
+        showShellToast(msg);
         return {
           ok: true,
           ...res,
-          message: res.whitelisted
-            ? `已於 ${res.domain} 暫停攔截（重新載入生效）`
-            : `已於 ${res.domain} 恢復攔截（重新載入生效）`
+          message: msg
         };
       } catch (err) {
         return { ok: false, message: err.message };

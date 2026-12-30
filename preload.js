@@ -99,15 +99,17 @@ contextBridge.exposeInMainWorld('browserAPI', {
   installFromWebStore: (inputOrId) => ipcRenderer.invoke('ext:install-cws', inputOrId),
   dismissWebStoreBar: (extId) => ipcRenderer.send('ext:dismiss-cws', extId),
   openChromeWebStore: () => ipcRenderer.send('ext:open-store'),
+  setExtensionEnabled: (idOrKey, enabled) => ipcRenderer.invoke('ext:set-enabled', idOrKey, Boolean(enabled)),
   removeExtension: (id) => ipcRenderer.invoke('ext:remove', id),
 
   // 廣告攔截
   setAdblockEnabled: (enabled) => ipcRenderer.send('adblock:toggle', enabled),
   setAdblockCosmeticEnabled: (enabled) => ipcRenderer.send('adblock:toggle-cosmetic', enabled),
+  setAdblockVideoCompat: (enabled) => ipcRenderer.send('adblock:toggle-video-compat', Boolean(enabled)),
   updateAdblockEngine: () => ipcRenderer.invoke('adblock:update-engine'),
   addAdblockDomain: (domain) => ipcRenderer.invoke('adblock:add-domain', domain),
   removeAdblockDomain: (domain) => ipcRenderer.send('adblock:remove-domain', domain),
-  toggleAdblockWhitelist: (host) => ipcRenderer.invoke('adblock:toggle-whitelist', host),
+  toggleAdblockWhitelist: (host, autoReload = true) => ipcRenderer.invoke('adblock:toggle-whitelist', host, Boolean(autoReload)),
   removeAdblockWhitelist: (domain) => ipcRenderer.send('adblock:remove-whitelist', domain),
   clearAdblockLogs: () => ipcRenderer.send('adblock:clear-logs'),
 
