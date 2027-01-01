@@ -35,6 +35,7 @@ const DEFAULT_TOOLBAR_BUTTONS = {
   home: true,
   split: true,
   pip: false,
+  cookies: true,
   screenshot: true,
   darkWeb: true,
   sidePanel: true,

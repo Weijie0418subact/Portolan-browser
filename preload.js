@@ -113,6 +113,20 @@ contextBridge.exposeInMainWorld('browserAPI', {
   removeAdblockWhitelist: (domain) => ipcRenderer.send('adblock:remove-whitelist', domain),
   clearAdblockLogs: () => ipcRenderer.send('adblock:clear-logs'),
 
+  // EditThisCookie 風格 Cookie 編輯器
+  getActiveCookies: () => ipcRenderer.invoke('cookies:get-for-active'),
+  saveCookie: (payload) => ipcRenderer.invoke('cookies:set', payload),
+  deleteCookie: (cookie, opts) => ipcRenderer.invoke('cookies:delete-one', cookie, opts),
+  deleteActiveCookiesAll: () => ipcRenderer.invoke('cookies:delete-active-all'),
+  toggleCookieProtect: (cookie) => ipcRenderer.invoke('cookies:toggle-protect', cookie),
+  unprotectCookieKey: (key) => ipcRenderer.invoke('cookies:unprotect-key', key),
+  addBlockedCookieRule: (rule, useActiveSession = true) => ipcRenderer.invoke('cookies:block-add', rule, Boolean(useActiveSession)),
+  removeBlockedCookieRule: (id) => ipcRenderer.invoke('cookies:block-remove', id),
+  exportActiveCookiesJson: () => ipcRenderer.invoke('cookies:export-active-json'),
+  exportCookiesFileJson: (opts) => ipcRenderer.invoke('cookies:export-file-json', opts),
+  importCookiesJson: (payload) => ipcRenderer.invoke('cookies:import-json', payload),
+  importCookiesFileJson: (opts) => ipcRenderer.invoke('cookies:import-file-json', opts),
+
   // GitHub 自動更新
   applyUpdate: () => ipcRenderer.invoke('updater:apply'),
   dismissUpdate: () => ipcRenderer.send('updater:dismiss'),

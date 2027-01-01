@@ -1103,6 +1103,169 @@
     }
     .mini-progress-fill { height: 100%; background: var(--accent); transition: width 0.25s var(--ease-out-expo); }
 
+    /* EditThisCookie 風格側邊欄 Cookie 編輯器 */
+    .ck-site-bar {
+      background: var(--panel-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ck-site-host {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ck-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .ck-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 8px;
+      background: var(--hover-circle);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .ck-tag.protect {
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      color: var(--accent);
+    }
+    .ck-tag.incognito {
+      background: var(--incognito-bg);
+      color: var(--incognito-ink);
+    }
+    .ck-form-box {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--panel-card);
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      padding: 10px;
+      animation: tabEnter 0.18s var(--ease-out-expo);
+    }
+    .ck-form-box.open { display: flex; }
+    .ck-field { display: flex; flex-direction: column; gap: 3px; }
+    .ck-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .ck-input,
+    .ck-select,
+    .ck-textarea {
+      width: 100%;
+      border-radius: 7px;
+      border: 1px solid var(--border-subtle);
+      background: var(--omnibox-bg);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 11.5px;
+      outline: none;
+      user-select: text;
+      transition: border-color 0.16s ease;
+    }
+    .ck-input,
+    .ck-select { height: 29px; padding: 0 8px; }
+    .ck-input:disabled { opacity: 0.55; cursor: not-allowed; }
+    .ck-textarea {
+      min-height: 58px;
+      padding: 6px 8px;
+      resize: vertical;
+      font-family: Consolas, 'Cascadia Mono', monospace;
+      line-height: 1.45;
+      word-break: break-all;
+    }
+    .ck-input:focus,
+    .ck-select:focus,
+    .ck-textarea:focus { border-color: var(--accent); }
+    .ck-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .ck-flags {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+      padding: 2px 0;
+    }
+    .ck-flag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+    .ck-card {
+      background: var(--panel-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      overflow: hidden;
+      transition: border-color 0.16s ease;
+    }
+    .ck-card.expanded { border-color: var(--accent); }
+    .ck-card.protected { border-color: color-mix(in srgb, var(--accent) 55%, var(--border-subtle)); }
+    .ck-head {
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .ck-head:hover { background: var(--hover-circle); }
+    .ck-head-main { min-width: 0; flex: 1; }
+    .ck-head-title {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .ck-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ck-head-sub {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 2px;
+      font-family: Consolas, monospace;
+    }
+    .ck-chevron {
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      transition: transform 0.2s var(--ease-out-expo);
+    }
+    .ck-card.expanded .ck-chevron { transform: rotate(180deg); color: var(--accent); }
+    .ck-body {
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      padding: 9px 10px 10px;
+      border-top: 1px solid var(--border-subtle);
+      background: color-mix(in srgb, var(--panel-surface) 60%, var(--panel-card));
+    }
+    .ck-card.expanded .ck-body { display: flex; animation: tabEnter 0.16s var(--ease-out-expo); }
+    .ck-actions { display: flex; flex-wrap: wrap; gap: 5px; padding-top: 2px; }
+    .ck-mini-tools { display: inline-flex; align-items: center; gap: 6px; }
+
     /* 7. 底部極簡狀態列（26px） */
     .status-bar {
       position: fixed;
@@ -1223,6 +1386,10 @@
 
     <button class="icon-btn" id="screenshotBtn" title="畫面截圖與 PDF 匯出">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
+
+    <button class="icon-btn" id="cookieBtn" title="編輯目前網站 Cookie (Ctrl+Shift+E)">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5"/><circle cx="8.5" cy="9.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="15.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
     </button>
 
     <button class="icon-btn" id="darkWebBtn" title="切換網頁強制深色模式">
@@ -1348,6 +1515,9 @@
         </button>
         <button class="side-tab-btn" data-panel="adblock" title="廣告與追蹤器攔截">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </button>
+        <button class="side-tab-btn" data-panel="cookies" title="Cookie 編輯器 (Ctrl+Shift+E)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5"/><circle cx="8.5" cy="9.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="15.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
         </button>
         <button class="side-tab-btn" data-panel="extensions" title="擴充功能">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7s2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/></svg>
@@ -1485,6 +1655,104 @@
             <button class="link-btn" id="clearLogsBtn">清除</button>
           </div>
           <div class="card-list" id="blockedLogList"></div>
+        </div>
+
+        <!-- EditThisCookie 風格即時 Cookie 編輯器 -->
+        <div class="panel-pane" id="pane-cookies">
+          <div class="panel-header">
+            <span class="panel-title">Cookie 編輯器</span>
+            <button class="link-btn" id="openCookiesPageBtn">管理全部網域</button>
+          </div>
+
+          <div class="ck-site-bar">
+            <div class="card-meta">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="ck-site-host" id="ckSiteHost">未載入網頁</span>
+                <span class="ck-tag incognito" id="ckIncognitoTag" style="display:none;">無痕</span>
+              </div>
+              <div class="card-sub" id="ckSiteSub">0 個 Cookie</div>
+            </div>
+            <button class="action-btn compact" id="ckRefreshBtn" title="重新讀取此分頁 Cookie">重整</button>
+          </div>
+
+          <div class="ck-toolbar">
+            <button class="action-btn primary compact" id="ckToggleNewBtn">+ 新增</button>
+            <button class="action-btn compact" id="ckExportCopyBtn" title="複製 EditThisCookie 相容 JSON 到剪貼簿">複製 JSON</button>
+            <button class="action-btn compact" id="ckExportFileBtn" title="匯出成 .json 檔案">匯出檔</button>
+            <button class="action-btn compact" id="ckToggleImportBtn" title="貼上或選擇 EditThisCookie JSON 匯入">匯入 JSON</button>
+            <button class="action-btn danger" id="ckClearSiteBtn" title="刪除此站所有未鎖定 Cookie">清除此站</button>
+          </div>
+
+          <!-- 新增 Cookie 摺疊表單 -->
+          <div class="ck-form-box" id="ckNewBox">
+            <div class="section-label"><span>新增 Cookie 至目前網站</span></div>
+            <div class="ck-field">
+              <label class="ck-label"><span>Name（名稱）</span></label>
+              <input type="text" class="ck-input" id="ckNewName" placeholder="例如 session_id 或 theme" />
+            </div>
+            <div class="ck-field">
+              <label class="ck-label"><span>Value（值）</span></label>
+              <textarea class="ck-textarea" id="ckNewValue" placeholder="輸入 Cookie 內容"></textarea>
+            </div>
+            <div class="ck-grid2">
+              <div class="ck-field">
+                <label class="ck-label"><span>Domain</span></label>
+                <input type="text" class="ck-input" id="ckNewDomain" placeholder="example.com" />
+              </div>
+              <div class="ck-field">
+                <label class="ck-label"><span>Path</span></label>
+                <input type="text" class="ck-input" id="ckNewPath" value="/" />
+              </div>
+            </div>
+            <div class="ck-grid2">
+              <div class="ck-field">
+                <label class="ck-label"><span>Expiration（到期時間）</span></label>
+                <input type="datetime-local" class="ck-input" id="ckNewExpiry" />
+              </div>
+              <div class="ck-field">
+                <label class="ck-label"><span>SameSite</span></label>
+                <select class="ck-select" id="ckNewSameSite">
+                  <option value="unspecified">No Restriction / Unspecified</option>
+                  <option value="lax" selected>Lax</option>
+                  <option value="strict">Strict</option>
+                  <option value="no_restriction">None (需 Secure)</option>
+                </select>
+              </div>
+            </div>
+            <div class="ck-flags">
+              <label class="ck-flag"><input type="checkbox" id="ckNewHostOnly" /> HostOnly</label>
+              <label class="ck-flag"><input type="checkbox" id="ckNewSession" /> Session（關閉即清除）</label>
+              <label class="ck-flag"><input type="checkbox" id="ckNewSecure" /> Secure (HTTPS)</label>
+              <label class="ck-flag"><input type="checkbox" id="ckNewHttpOnly" /> HttpOnly</label>
+            </div>
+            <div class="btn-row">
+              <button class="action-btn primary compact" id="ckNewSaveBtn" style="flex:1;">建立 Cookie</button>
+              <button class="action-btn compact" id="ckNewCancelBtn">取消</button>
+            </div>
+          </div>
+
+          <!-- 匯入 JSON 摺疊區塊 -->
+          <div class="ck-form-box" id="ckImportBox">
+            <div class="section-label">
+              <span>匯入 EditThisCookie / JSON</span>
+              <button class="link-btn" id="ckImportFileBtn">從 JSON 檔案選擇...</button>
+            </div>
+            <textarea class="ck-textarea" id="ckImportTextarea" style="min-height:92px;" placeholder='貼上 JSON 陣列，例如：[{"name":"token","value":"abc","domain":".example.com","path":"/"}]'></textarea>
+            <div class="btn-row">
+              <button class="action-btn primary compact" id="ckImportApplyBtn" style="flex:1;">套用匯入</button>
+              <button class="action-btn compact" id="ckImportCancelBtn">取消</button>
+            </div>
+          </div>
+
+          <input type="text" class="panel-input" id="ckSearchInput" placeholder="搜尋 Cookie 名稱或內容..." />
+          <div class="status-msg" id="ckStatusMsg"></div>
+          <div class="card-list" id="ckList"></div>
+
+          <div class="section-label" id="ckProtectedHeading" style="display:none;"><span>已鎖定保護的 Cookie（唯讀防改寫）</span></div>
+          <div class="card-list" id="ckProtectedList"></div>
+
+          <div class="section-label" id="ckBlockedHeading" style="display:none;"><span>已封鎖的 Cookie 規則</span></div>
+          <div class="card-list" id="ckBlockedList"></div>
         </div>
       </div>
     </div>
@@ -1626,6 +1894,7 @@
     const splitBtn = document.getElementById('splitBtn');
     const pipBtn = document.getElementById('pipBtn');
     const screenshotBtn = document.getElementById('screenshotBtn');
+    const cookieBtn = document.getElementById('cookieBtn');
     const darkWebBtn = document.getElementById('darkWebBtn');
     const sidePanelBtn = document.getElementById('sidePanelBtn');
     const extBtn = document.getElementById('extBtn');
@@ -1685,6 +1954,36 @@
     const sideHistorySearch = document.getElementById('sideHistorySearch');
     const sideHistoryList = document.getElementById('sideHistoryList');
     const sideDownloadsList = document.getElementById('sideDownloadsList');
+
+    // Cookie 編輯器側邊欄 DOM
+    const ckSiteHost = document.getElementById('ckSiteHost');
+    const ckIncognitoTag = document.getElementById('ckIncognitoTag');
+    const ckSiteSub = document.getElementById('ckSiteSub');
+    const ckSearchInput = document.getElementById('ckSearchInput');
+    const ckStatusMsg = document.getElementById('ckStatusMsg');
+    const ckList = document.getElementById('ckList');
+    const ckNewBox = document.getElementById('ckNewBox');
+    const ckNewName = document.getElementById('ckNewName');
+    const ckNewValue = document.getElementById('ckNewValue');
+    const ckNewDomain = document.getElementById('ckNewDomain');
+    const ckNewPath = document.getElementById('ckNewPath');
+    const ckNewExpiry = document.getElementById('ckNewExpiry');
+    const ckNewSameSite = document.getElementById('ckNewSameSite');
+    const ckNewHostOnly = document.getElementById('ckNewHostOnly');
+    const ckNewSession = document.getElementById('ckNewSession');
+    const ckNewSecure = document.getElementById('ckNewSecure');
+    const ckNewHttpOnly = document.getElementById('ckNewHttpOnly');
+    const ckImportBox = document.getElementById('ckImportBox');
+    const ckImportTextarea = document.getElementById('ckImportTextarea');
+    const ckProtectedHeading = document.getElementById('ckProtectedHeading');
+    const ckProtectedList = document.getElementById('ckProtectedList');
+    const ckBlockedHeading = document.getElementById('ckBlockedHeading');
+    const ckBlockedList = document.getElementById('ckBlockedList');
+
+    let ckCurrentPayload = { url: '', host: '', isIncognito: false, cookies: [], rules: { protectedCookies: [], blockedRules: [] } };
+    const expandedCookieKeys = new Set();
+    let lastCookiePanelKey = '';
+    let wasLoadingForCookies = false;
 
     const hoverUrlText = document.getElementById('hoverUrlText');
     const shellToast = document.getElementById('shellToast');
@@ -2133,6 +2432,7 @@
     splitBtn.addEventListener('click', () => window.browserAPI.openSplitButtonAction(anchorPos(splitBtn, true)));
     pipBtn.addEventListener('click', () => window.browserAPI.togglePiP());
     screenshotBtn.addEventListener('click', () => window.browserAPI.openScreenshotMenu(anchorPos(screenshotBtn, true)));
+    cookieBtn.addEventListener('click', () => window.browserAPI.togglePanel('cookies'));
     darkWebBtn.addEventListener('click', () => window.browserAPI.toggleDarkWeb());
     sidePanelBtn.addEventListener('click', () => {
       const next = lastShellState && lastShellState.activePanel ? null : 'reading';
@@ -2185,6 +2485,519 @@
     document.getElementById('openBmManagerBtn').addEventListener('click', () => window.browserAPI.openInternalPage('bookmarks'));
     document.getElementById('openHistoryPageBtn').addEventListener('click', () => window.browserAPI.openInternalPage('history'));
     document.getElementById('openDownloadsPageBtn').addEventListener('click', () => window.browserAPI.openInternalPage('downloads'));
+    document.getElementById('openCookiesPageBtn').addEventListener('click', () => window.browserAPI.openInternalPage('cookies'));
+
+    // ==========================================
+    // EditThisCookie 風格側邊欄 Cookie 編輯器邏輯
+    // ==========================================
+    function ckRowKey(c) {
+      return `${(c.domain || '').toLowerCase()}|${c.path || '/'}|${c.name || ''}`;
+    }
+
+    function epochToDatetimeLocal(epochSec) {
+      if (!epochSec || !Number.isFinite(Number(epochSec))) return '';
+      const d = new Date(Number(epochSec) * 1000);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function datetimeLocalToEpoch(str) {
+      if (!str) return undefined;
+      const ms = new Date(str).getTime();
+      if (Number.isNaN(ms)) return undefined;
+      return Math.floor(ms / 1000);
+    }
+
+    function isTypingInCookiePanel() {
+      const ae = document.activeElement;
+      return Boolean(ae && ae.closest('#pane-cookies') && ae.matches('input, textarea, select'));
+    }
+
+    function resetNewCookieForm() {
+      const host = ckCurrentPayload.host || lastActiveHost || '';
+      const isHttps = String(ckCurrentPayload.url || lastActiveUrl || '').startsWith('https://');
+      ckNewName.value = '';
+      ckNewValue.value = '';
+      ckNewDomain.value = host;
+      ckNewDomain.disabled = false;
+      ckNewPath.value = '/';
+      ckNewExpiry.value = epochToDatetimeLocal(Math.floor(Date.now() / 1000) + 365 * 86400);
+      ckNewExpiry.disabled = false;
+      ckNewSameSite.value = 'lax';
+      ckNewHostOnly.checked = false;
+      ckNewSession.checked = false;
+      ckNewSecure.checked = isHttps;
+      ckNewHttpOnly.checked = false;
+    }
+
+    ckNewHostOnly.addEventListener('change', () => {
+      ckNewDomain.disabled = ckNewHostOnly.checked;
+      if (ckNewHostOnly.checked && ckCurrentPayload.host) ckNewDomain.value = ckCurrentPayload.host;
+    });
+    ckNewSession.addEventListener('change', () => {
+      ckNewExpiry.disabled = ckNewSession.checked;
+    });
+    ckNewSameSite.addEventListener('change', () => {
+      if (ckNewSameSite.value === 'no_restriction') ckNewSecure.checked = true;
+    });
+
+    async function refreshActiveCookies(force = false) {
+      if (!force && isTypingInCookiePanel()) return;
+      try {
+        const res = await window.browserAPI.getActiveCookies();
+        ckCurrentPayload = res || { url: '', host: '', isIncognito: false, cookies: [], rules: { protectedCookies: [], blockedRules: [] } };
+        renderActiveCookiesPanel();
+      } catch (err) {
+        showStatus(ckStatusMsg, `讀取 Cookie 失敗：${err.message}`, true);
+      }
+    }
+
+    function renderActiveCookiesPanel() {
+      const { url, host, isIncognito, cookies = [], rules = { protectedCookies: [], blockedRules: [] } } = ckCurrentPayload;
+      const isWeb = /^https?:\/\//i.test(url || '');
+      ckSiteHost.textContent = isWeb ? (host || url) : '非一般網頁（無站點 Cookie）';
+      ckIncognitoTag.style.display = isIncognito ? 'inline-flex' : 'none';
+      const protCount = cookies.filter((c) => c.isProtected).length;
+      ckSiteSub.textContent = isWeb
+        ? `共 ${cookies.length} 個 Cookie${protCount > 0 ? ` · ${protCount} 個唯讀鎖定` : ''}`
+        : '請切換至一般 HTTP/HTTPS 網站，或點右上「管理全部網域」';
+
+      const q = ckSearchInput.value.trim().toLowerCase();
+      const filtered = q
+        ? cookies.filter((c) =>
+            (c.name || '').toLowerCase().includes(q) ||
+            (c.value || '').toLowerCase().includes(q) ||
+            (c.domain || '').toLowerCase().includes(q)
+          )
+        : cookies;
+
+      ckList.innerHTML = '';
+      if (!isWeb) {
+        const empty = document.createElement('div');
+        empty.className = 'hint-box';
+        empty.textContent = '目前分頁為瀏覽器內建頁面。切換至任何網頁即可像 EditThisCookie 一樣即時檢視、修改、鎖定、封鎖或匯入／匯出 Cookie。';
+        ckList.appendChild(empty);
+      } else if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'hint-box';
+        empty.textContent = q ? '沒有符合搜尋條件的 Cookie。' : '此網站目前沒有儲存任何 Cookie，可點擊上方「+ 新增」或「匯入 JSON」建立。';
+        ckList.appendChild(empty);
+      } else {
+        filtered.forEach((c) => {
+          const key = ckRowKey(c);
+          const isOpen = expandedCookieKeys.has(key);
+
+          const card = document.createElement('div');
+          card.className = 'ck-card' + (isOpen ? ' expanded' : '') + (c.isProtected ? ' protected' : '');
+
+          const head = document.createElement('div');
+          head.className = 'ck-head';
+          head.addEventListener('click', () => {
+            if (expandedCookieKeys.has(key)) expandedCookieKeys.delete(key);
+            else expandedCookieKeys.add(key);
+            card.classList.toggle('expanded', expandedCookieKeys.has(key));
+          });
+
+          const headMain = document.createElement('div');
+          headMain.className = 'ck-head-main';
+
+          const titleRow = document.createElement('div');
+          titleRow.className = 'ck-head-title';
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'ck-name-text';
+          nameSpan.textContent = c.name;
+          titleRow.appendChild(nameSpan);
+
+          if (c.isProtected) {
+            const pTag = document.createElement('span');
+            pTag.className = 'ck-tag protect';
+            pTag.textContent = '鎖定';
+            titleRow.appendChild(pTag);
+          }
+          if (c.httpOnly) {
+            const hTag = document.createElement('span');
+            hTag.className = 'ck-tag';
+            hTag.textContent = 'HttpOnly';
+            titleRow.appendChild(hTag);
+          }
+          if (c.secure) {
+            const sTag = document.createElement('span');
+            sTag.className = 'ck-tag';
+            sTag.textContent = 'Secure';
+            titleRow.appendChild(sTag);
+          }
+
+          const subRow = document.createElement('div');
+          subRow.className = 'ck-head-sub';
+          subRow.textContent = c.value || '(空值)';
+
+          headMain.append(titleRow, subRow);
+
+          const chevron = document.createElement('span');
+          chevron.className = 'ck-chevron';
+          chevron.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+
+          head.append(headMain, chevron);
+          card.appendChild(head);
+
+          // 展開後的完整編輯表單
+          const body = document.createElement('div');
+          body.className = 'ck-body';
+
+          const nameField = document.createElement('div');
+          nameField.className = 'ck-field';
+          nameField.innerHTML = '<label class="ck-label"><span>Name</span></label>';
+          const nameInp = document.createElement('input');
+          nameInp.type = 'text';
+          nameInp.className = 'ck-input';
+          nameInp.value = c.name || '';
+          nameField.appendChild(nameInp);
+
+          const valField = document.createElement('div');
+          valField.className = 'ck-field';
+          const valLabel = document.createElement('div');
+          valLabel.className = 'ck-label';
+          const valLabelText = document.createElement('span');
+          valLabelText.textContent = 'Value';
+          const valTools = document.createElement('span');
+          valTools.className = 'ck-mini-tools';
+
+          const copyValBtn = document.createElement('button');
+          copyValBtn.type = 'button';
+          copyValBtn.className = 'link-btn';
+          copyValBtn.textContent = '複製值';
+          copyValBtn.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(valInp.value); } catch {}
+            showShellToast(`已複製 ${c.name} 的值`);
+          });
+
+          const decodeValBtn = document.createElement('button');
+          decodeValBtn.type = 'button';
+          decodeValBtn.className = 'link-btn';
+          decodeValBtn.textContent = 'URL 解碼';
+          decodeValBtn.addEventListener('click', () => {
+            try {
+              valInp.value = decodeURIComponent(valInp.value);
+            } catch {
+              showStatus(ckStatusMsg, '此值非有效 URL 編碼格式', true);
+            }
+          });
+          valTools.append(copyValBtn, decodeValBtn);
+          valLabel.append(valLabelText, valTools);
+
+          const valInp = document.createElement('textarea');
+          valInp.className = 'ck-textarea';
+          valInp.value = c.value || '';
+          valField.append(valLabel, valInp);
+
+          const dpGrid = document.createElement('div');
+          dpGrid.className = 'ck-grid2';
+
+          const domField = document.createElement('div');
+          domField.className = 'ck-field';
+          domField.innerHTML = '<label class="ck-label"><span>Domain</span></label>';
+          const domInp = document.createElement('input');
+          domInp.type = 'text';
+          domInp.className = 'ck-input';
+          domInp.value = c.domain || '';
+          domInp.disabled = Boolean(c.hostOnly);
+          domField.appendChild(domInp);
+
+          const pathField = document.createElement('div');
+          pathField.className = 'ck-field';
+          pathField.innerHTML = '<label class="ck-label"><span>Path</span></label>';
+          const pathInp = document.createElement('input');
+          pathInp.type = 'text';
+          pathInp.className = 'ck-input';
+          pathInp.value = c.path || '/';
+          pathField.appendChild(pathInp);
+          dpGrid.append(domField, pathField);
+
+          const esGrid = document.createElement('div');
+          esGrid.className = 'ck-grid2';
+
+          const expField = document.createElement('div');
+          expField.className = 'ck-field';
+          expField.innerHTML = '<label class="ck-label"><span>Expiration</span></label>';
+          const expInp = document.createElement('input');
+          expInp.type = 'datetime-local';
+          expInp.className = 'ck-input';
+          expInp.value = c.session ? '' : epochToDatetimeLocal(c.expirationDate);
+          expInp.disabled = Boolean(c.session);
+          expField.appendChild(expInp);
+
+          const ssField = document.createElement('div');
+          ssField.className = 'ck-field';
+          ssField.innerHTML = '<label class="ck-label"><span>SameSite</span></label>';
+          const ssSel = document.createElement('select');
+          ssSel.className = 'ck-select';
+          [
+            ['unspecified', 'Unspecified'],
+            ['lax', 'Lax'],
+            ['strict', 'Strict'],
+            ['no_restriction', 'None (需 Secure)']
+          ].forEach(([val, text]) => {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = text;
+            ssSel.appendChild(opt);
+          });
+          ssSel.value = ['unspecified', 'no_restriction', 'lax', 'strict'].includes(c.sameSite) ? c.sameSite : 'unspecified';
+          ssField.appendChild(ssSel);
+          esGrid.append(expField, ssField);
+
+          const flagsDiv = document.createElement('div');
+          flagsDiv.className = 'ck-flags';
+
+          const makeFlag = (labelText, checked) => {
+            const lbl = document.createElement('label');
+            lbl.className = 'ck-flag';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = Boolean(checked);
+            lbl.append(cb, document.createTextNode(' ' + labelText));
+            return { lbl, cb };
+          };
+          const fHostOnly = makeFlag('HostOnly', c.hostOnly);
+          const fSession = makeFlag('Session', c.session);
+          const fSecure = makeFlag('Secure', c.secure);
+          const fHttpOnly = makeFlag('HttpOnly', c.httpOnly);
+          flagsDiv.append(fHostOnly.lbl, fSession.lbl, fSecure.lbl, fHttpOnly.lbl);
+
+          fHostOnly.cb.addEventListener('change', () => {
+            domInp.disabled = fHostOnly.cb.checked;
+            if (fHostOnly.cb.checked && host) domInp.value = host;
+          });
+          fSession.cb.addEventListener('change', () => {
+            expInp.disabled = fSession.cb.checked;
+            if (!fSession.cb.checked && !expInp.value) {
+              expInp.value = epochToDatetimeLocal(Math.floor(Date.now() / 1000) + 365 * 86400);
+            }
+          });
+          ssSel.addEventListener('change', () => {
+            if (ssSel.value === 'no_restriction') fSecure.cb.checked = true;
+          });
+
+          const actions = document.createElement('div');
+          actions.className = 'ck-actions';
+
+          const saveBtn = document.createElement('button');
+          saveBtn.className = 'action-btn primary compact';
+          saveBtn.textContent = '儲存修改';
+          saveBtn.addEventListener('click', async () => {
+            const payloadCookie = {
+              name: nameInp.value.trim(),
+              value: valInp.value,
+              domain: domInp.value.trim() || host,
+              path: pathInp.value.trim() || '/',
+              hostOnly: fHostOnly.cb.checked,
+              session: fSession.cb.checked,
+              expirationDate: fSession.cb.checked ? undefined : datetimeLocalToEpoch(expInp.value),
+              secure: fSecure.cb.checked,
+              httpOnly: fHttpOnly.cb.checked,
+              sameSite: ssSel.value
+            };
+            const res = await window.browserAPI.saveCookie({
+              cookie: payloadCookie,
+              originalCookie: c,
+              useActiveSession: true
+            });
+            if (res && res.ok) {
+              expandedCookieKeys.delete(key);
+              expandedCookieKeys.add(ckRowKey(payloadCookie));
+              showStatus(ckStatusMsg, `已儲存 Cookie「${payloadCookie.name}」`, false);
+              await refreshActiveCookies(true);
+            } else {
+              showStatus(ckStatusMsg, (res && res.message) || '儲存失敗', true);
+            }
+          });
+
+          const protectBtn = document.createElement('button');
+          protectBtn.className = 'action-btn compact';
+          protectBtn.textContent = c.isProtected ? '解除鎖定' : '鎖定保護';
+          protectBtn.title = '鎖定後，網站嘗試覆寫或刪除此 Cookie 時將自動還原原值';
+          protectBtn.addEventListener('click', async () => {
+            await window.browserAPI.toggleCookieProtect(c);
+            await refreshActiveCookies(true);
+          });
+
+          const blockBtn = document.createElement('button');
+          blockBtn.className = 'action-btn compact';
+          blockBtn.textContent = '封鎖';
+          blockBtn.title = '建立封鎖規則：立即刪除此 Cookie，並自動攔截網站再次寫入';
+          blockBtn.addEventListener('click', async () => {
+            const res = await window.browserAPI.addBlockedCookieRule({
+              domain: (c.domain || host || '').replace(/^\./, ''),
+              name: c.name
+            }, true);
+            if (res && res.ok) {
+              expandedCookieKeys.delete(key);
+              await refreshActiveCookies(true);
+            }
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'action-btn danger';
+          delBtn.textContent = '刪除';
+          delBtn.addEventListener('click', async () => {
+            const res = await window.browserAPI.deleteCookie(c, { useActiveSession: true, force: false });
+            if (res && res.ok) {
+              expandedCookieKeys.delete(key);
+              showStatus(ckStatusMsg, `已刪除 Cookie「${c.name}」`, false);
+              await refreshActiveCookies(true);
+            } else {
+              showStatus(ckStatusMsg, (res && res.message) || '無法刪除此 Cookie', true);
+            }
+          });
+
+          actions.append(saveBtn, protectBtn, blockBtn, delBtn);
+          body.append(nameField, valField, dpGrid, esGrid, flagsDiv, actions);
+          card.appendChild(body);
+          ckList.appendChild(card);
+        });
+      }
+
+      // 受保護 Cookie 摘要列表
+      const pRules = rules.protectedCookies || [];
+      ckProtectedHeading.style.display = pRules.length > 0 ? 'flex' : 'none';
+      ckProtectedList.innerHTML = '';
+      pRules.forEach((p) => {
+        const item = document.createElement('div');
+        item.className = 'card-item';
+        const meta = document.createElement('div');
+        meta.className = 'card-meta';
+        const name = document.createElement('div');
+        name.className = 'card-name';
+        name.textContent = p.name;
+        const sub = document.createElement('div');
+        sub.className = 'card-sub';
+        sub.textContent = `${p.domain}${p.path || '/'}`;
+        meta.append(name, sub);
+        const btn = document.createElement('button');
+        btn.className = 'action-btn compact';
+        btn.textContent = '解鎖';
+        btn.addEventListener('click', async () => {
+          await window.browserAPI.unprotectCookieKey(p.key);
+          await refreshActiveCookies(true);
+        });
+        item.append(meta, btn);
+        ckProtectedList.appendChild(item);
+      });
+
+      // 已封鎖 Cookie 規則摘要列表
+      const bRules = rules.blockedRules || [];
+      ckBlockedHeading.style.display = bRules.length > 0 ? 'flex' : 'none';
+      ckBlockedList.innerHTML = '';
+      bRules.forEach((r) => {
+        const item = document.createElement('div');
+        item.className = 'card-item';
+        const meta = document.createElement('div');
+        meta.className = 'card-meta';
+        const name = document.createElement('div');
+        name.className = 'card-name';
+        name.textContent = r.name || '(所有名稱)';
+        const sub = document.createElement('div');
+        sub.className = 'card-sub';
+        sub.textContent = `${r.domain || '(所有網域)'}${r.value ? ` · 值含 "${r.value}"` : ''}`;
+        meta.append(name, sub);
+        const btn = document.createElement('button');
+        btn.className = 'action-btn danger';
+        btn.textContent = '移除';
+        btn.addEventListener('click', async () => {
+          await window.browserAPI.removeBlockedCookieRule(r.id);
+          await refreshActiveCookies(true);
+        });
+        item.append(meta, btn);
+        ckBlockedList.appendChild(item);
+      });
+    }
+
+    document.getElementById('ckRefreshBtn').addEventListener('click', () => refreshActiveCookies(true));
+    ckSearchInput.addEventListener('input', renderActiveCookiesPanel);
+
+    document.getElementById('ckToggleNewBtn').addEventListener('click', () => {
+      const opening = !ckNewBox.classList.contains('open');
+      ckImportBox.classList.remove('open');
+      if (opening) {
+        resetNewCookieForm();
+        ckNewBox.classList.add('open');
+        ckNewName.focus();
+      } else {
+        ckNewBox.classList.remove('open');
+      }
+    });
+    document.getElementById('ckNewCancelBtn').addEventListener('click', () => ckNewBox.classList.remove('open'));
+    document.getElementById('ckNewSaveBtn').addEventListener('click', async () => {
+      const cookie = {
+        name: ckNewName.value.trim(),
+        value: ckNewValue.value,
+        domain: ckNewDomain.value.trim() || ckCurrentPayload.host || '',
+        path: ckNewPath.value.trim() || '/',
+        hostOnly: ckNewHostOnly.checked,
+        session: ckNewSession.checked,
+        expirationDate: ckNewSession.checked ? undefined : datetimeLocalToEpoch(ckNewExpiry.value),
+        secure: ckNewSecure.checked,
+        httpOnly: ckNewHttpOnly.checked,
+        sameSite: ckNewSameSite.value
+      };
+      if (!cookie.name) return showStatus(ckStatusMsg, '請輸入 Cookie 名稱', true);
+      const res = await window.browserAPI.saveCookie({ cookie, originalCookie: null, useActiveSession: true });
+      if (res && res.ok) {
+        ckNewBox.classList.remove('open');
+        showStatus(ckStatusMsg, `已新增 Cookie「${cookie.name}」`, false);
+        await refreshActiveCookies(true);
+      } else {
+        showStatus(ckStatusMsg, (res && res.message) || '新增失敗', true);
+      }
+    });
+
+    document.getElementById('ckExportCopyBtn').addEventListener('click', async () => {
+      const res = await window.browserAPI.exportActiveCookiesJson();
+      if (res && res.ok) showStatus(ckStatusMsg, `已複製 ${res.count} 個 Cookie (JSON) 到剪貼簿`, false);
+    });
+    document.getElementById('ckExportFileBtn').addEventListener('click', async () => {
+      const res = await window.browserAPI.exportCookiesFileJson({ scope: 'active' });
+      if (res && !res.canceled) showStatus(ckStatusMsg, res.message || '匯出完成', !res.ok);
+    });
+
+    document.getElementById('ckToggleImportBtn').addEventListener('click', () => {
+      const opening = !ckImportBox.classList.contains('open');
+      ckNewBox.classList.remove('open');
+      ckImportBox.classList.toggle('open', opening);
+      if (opening) ckImportTextarea.focus();
+    });
+    document.getElementById('ckImportCancelBtn').addEventListener('click', () => ckImportBox.classList.remove('open'));
+    document.getElementById('ckImportApplyBtn').addEventListener('click', async () => {
+      const raw = ckImportTextarea.value.trim();
+      if (!raw) return showStatus(ckStatusMsg, '請貼上 JSON 內容', true);
+      const res = await window.browserAPI.importCookiesJson({ jsonText: raw, useActiveSession: true });
+      showStatus(ckStatusMsg, (res && res.message) || '匯入完成', !(res && res.ok));
+      if (res && res.ok) {
+        ckImportTextarea.value = '';
+        ckImportBox.classList.remove('open');
+        await refreshActiveCookies(true);
+      }
+    });
+    document.getElementById('ckImportFileBtn').addEventListener('click', async () => {
+      const res = await window.browserAPI.importCookiesFileJson({ useActiveSession: true });
+      if (res && !res.canceled) {
+        showStatus(ckStatusMsg, res.message || '匯入完成', !res.ok);
+        if (res.ok) {
+          ckImportBox.classList.remove('open');
+          await refreshActiveCookies(true);
+        }
+      }
+    });
+
+    document.getElementById('ckClearSiteBtn').addEventListener('click', async () => {
+      if (!ckCurrentPayload.url || !/^https?:\/\//i.test(ckCurrentPayload.url)) return;
+      const res = await window.browserAPI.deleteActiveCookiesAll();
+      if (res) {
+        showStatus(ckStatusMsg, res.message || '已清除此站 Cookie', false);
+        await refreshActiveCookies(true);
+      }
+    });
 
     sideBmSearch.addEventListener('input', () => {
       if (lastShellState) renderSideBookmarks(lastShellState.bookmarks || []);
@@ -2835,6 +3648,7 @@
       splitBtn.classList.toggle('tb-hidden', tb.split === false);
       pipBtn.classList.toggle('tb-hidden', !tb.pip);
       screenshotBtn.classList.toggle('tb-hidden', tb.screenshot === false);
+      cookieBtn.classList.toggle('tb-hidden', tb.cookies === false);
       darkWebBtn.classList.toggle('tb-hidden', tb.darkWeb === false);
       sidePanelBtn.classList.toggle('tb-hidden', tb.sidePanel === false);
       extBtn.classList.toggle('tb-hidden', tb.extensions === false);
@@ -2938,6 +3752,7 @@
       reloadBtn.title = state.isLoading ? '停止載入 (Esc)' : '重新整理 (Ctrl+R，Shift+點擊強制重載，中鍵複製分頁)';
 
       splitBtn.classList.toggle('panel-active', Boolean(state.splitView && state.splitView.active));
+      cookieBtn.classList.toggle('panel-active', state.activePanel === 'cookies');
       darkWebBtn.classList.toggle('panel-active', Boolean(state.activeForceDark));
       sidePanelBtn.classList.toggle('panel-active', Boolean(state.activePanel));
       statusMobileBtn.classList.toggle('active', Boolean(state.activeMobileMode));
@@ -2987,6 +3802,19 @@
       document.querySelectorAll('.panel-pane').forEach((p) => {
         p.classList.toggle('active', p.id === `pane-${state.activePanel}`);
       });
+
+      // Cookie 編輯器開啟或切換分頁／載入完成時自動同步目前網站 Cookie
+      if (state.activePanel === 'cookies') {
+        const ckKey = `${state.activeTabId}|${state.activeUrl}|${Boolean(state.activeIsIncognito)}`;
+        const loadJustFinished = wasLoadingForCookies && !state.isLoading;
+        if (ckKey !== lastCookiePanelKey || loadJustFinished) {
+          lastCookiePanelKey = ckKey;
+          refreshActiveCookies(false);
+        }
+      } else {
+        lastCookiePanelKey = '';
+      }
+      wasLoadingForCookies = Boolean(state.isLoading);
 
       // 筆記同步：初次載入或透過網頁右鍵摘錄更新時自動刷新 textarea（不覆蓋正在打字的游標）
       if (state.notes && typeof state.notes.content === 'string') {

@@ -1,6 +1,6 @@
 {
   "name": "portolan",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "description": "Portolan — A lightweight portable Chromium-based browser with extensions, adblock & chrome web store support",
   "main": "main.js",
   "scripts": {
@@ -39,6 +39,7 @@
       "assets/**/*",
       "!assets/source.png",
       "store.js",
+      "cookie-manager.js",
       "internal-preload.js",
       "internal.html",
       "overlay-preload.js",

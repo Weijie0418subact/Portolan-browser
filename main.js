@@ -21,6 +21,7 @@ const { pathToFileURL } = require('url');
 const ExtensionManager = require('./extensions');
 const AdBlocker = require('./adblock');
 const { PortableStore, makeId } = require('./store');
+const { CookieManager } = require('./cookie-manager');
 const { GitHubUpdater } = require('./updater');
 const { GistSyncManager } = require('./sync');
 
@@ -186,6 +187,7 @@ const PRESET_OVERLAY_PALETTE = {
 const store = new PortableStore(USER_DATA_DIR);
 const extManager = new ExtensionManager(USER_DATA_DIR);
 const adBlocker = new AdBlocker(USER_DATA_DIR);
+const cookieManager = new CookieManager(USER_DATA_DIR);
 const gistSync = new GistSyncManager(USER_DATA_DIR);
 const updater = new GitHubUpdater({
   app,
@@ -499,7 +501,13 @@ function getIncognitoSession() {
   );
   setupDownloadHandler(incognitoSession);
   setupPermissionHandler(incognitoSession, true);
+  cookieManager.attach(incognitoSession);
   return incognitoSession;
+}
+
+function getActiveTabSession() {
+  const tab = activeTabId ? tabs.get(activeTabId) : null;
+  return tab && tab.isIncognito ? getIncognitoSession() : session.defaultSession;
 }
 
 function cleanupIncognitoIfEmpty() {
@@ -1233,6 +1241,7 @@ function getBrowserCommandsList() {
     { id: 'toggle-bm-bar', title: settings.showBookmarksBar ? '隱藏書籤列' : '顯示書籤列', shortcut: 'Ctrl+Shift+B', keywords: 'bookmarks bar 書籤列' },
     { id: 'toggle-tab-pos', title: settings.tabBarPosition === 'bottom' ? '將分頁列移回視窗頂部' : '將分頁列移至視窗底部', keywords: 'tab bar top bottom 分頁列 置底 置頂' },
     { id: 'open-notes', title: '開啟隨身筆記本（側邊欄）', desc: '記錄靈感與網頁摘錄', keywords: 'notes 筆記 側邊欄' },
+    { id: 'open-cookies-editor', title: '編輯目前網站 Cookie（EditThisCookie 模式）', desc: '檢視、新增、修改、鎖定保護、封鎖與 JSON 匯入／匯出', shortcut: 'Ctrl+Shift+E', keywords: 'cookie editthiscookie 編輯 匯出 匯入 保護 封鎖', featured: true },
     { id: 'open-reading', title: '開啟稍後閱讀清單（側邊欄）', keywords: 'reading list 閱讀清單' },
     { id: 'open-bookmarks', title: '開啟書籤管理員', shortcut: 'Ctrl+Shift+O', keywords: 'bookmarks manager 書籤管理' },
     { id: 'open-history', title: '開啟瀏覽紀錄', shortcut: 'Ctrl+H', keywords: 'history 歷史紀錄' },
@@ -1349,6 +1358,7 @@ function executeBrowserCommand(cmdId) {
       break;
     }
     case 'open-notes': togglePanel('notes'); break;
+    case 'open-cookies-editor': togglePanel('cookies'); break;
     case 'open-reading': togglePanel('reading'); break;
     case 'open-bookmarks': openInternalPage('bookmarks'); break;
     case 'open-history': openInternalPage('history'); break;
@@ -3113,6 +3123,9 @@ function attachShortcuts(wc) {
     } else if (key === 'c' && input.shift) {
       copyActiveUrl();
       event.preventDefault();
+    } else if (key === 'e' && input.shift) {
+      togglePanel('cookies');
+      event.preventDefault();
     } else if (key === 'u' && !input.shift) {
       viewSourceOfActiveTab();
       event.preventDefault();
@@ -3252,6 +3265,7 @@ function openToolbarContextMenu(pos) {
       { label: '首頁按鈕', type: 'checkbox', checked: tb.home !== false, click: () => toggleBtn('home') },
       { label: '並排分割檢視按鈕', type: 'checkbox', checked: tb.split !== false, click: () => toggleBtn('split') },
       { label: '子母畫面 (PiP) 按鈕', type: 'checkbox', checked: Boolean(tb.pip), click: () => toggleBtn('pip') },
+      { label: 'Cookie 編輯器按鈕', type: 'checkbox', checked: tb.cookies !== false, click: () => toggleBtn('cookies') },
       { label: '畫面截圖按鈕', type: 'checkbox', checked: tb.screenshot !== false, click: () => toggleBtn('screenshot') },
       { label: '網頁強制深色按鈕', type: 'checkbox', checked: tb.darkWeb !== false, click: () => toggleBtn('darkWeb') },
       { label: '統合側邊欄按鈕', type: 'checkbox', checked: tb.sidePanel !== false, click: () => toggleBtn('sidePanel') },
@@ -3308,6 +3322,10 @@ function openSiteInfoMenu(pos) {
     const permEntries = Object.entries(sitePerms);
 
     template.push(
+      {
+        label: `編輯 ${host} 的 Cookie（側邊欄快速編輯）`,
+        click: () => togglePanel('cookies')
+      },
       {
         label: `檢視 ${host} 的 Cookie 與網站資料`,
         click: () => openInternalPage('cookies', `?q=${encodeURIComponent(host)}`)
@@ -4135,6 +4153,7 @@ function openMainMenu(pos) {
         { label: '瀏覽紀錄側邊欄', click: () => togglePanel('history') },
         { label: '下載側邊欄', click: () => togglePanel('downloads') },
         { type: 'separator' },
+        { label: 'Cookie 編輯器 (Ctrl+Shift+E)', click: () => togglePanel('cookies') },
         { label: '擴充功能', click: () => togglePanel('extensions') },
         { label: '廣告與追蹤器攔截', click: () => togglePanel('adblock') }
       ]
@@ -4637,6 +4656,7 @@ if (gotSingleInstanceLock) {
     );
     setupDownloadHandler(defaultSes);
     setupPermissionHandler(defaultSes, false);
+    cookieManager.attach(defaultSes);
     extManager.attach(defaultSes);
     createWindow();
 
@@ -5125,22 +5145,184 @@ if (gotSingleInstanceLock) {
       return { ok: true };
     });
 
-    // Cookie 管理 IPC
-    ipcMain.handle('cookies:get-all', () => defaultSes.cookies.get({}));
-    ipcMain.handle('cookies:delete-one', async (_e, cookie) => {
-      await defaultSes.cookies.remove(buildCookieUrl(cookie), cookie.name);
+    // Cookie 完整管理與 EditThisCookie 編輯 IPC
+    ipcMain.handle('cookies:get-all', () => cookieManager.getAllCookies(defaultSes));
+    ipcMain.handle('cookies:get-for-active', async () => {
+      const tab = activeTabId ? tabs.get(activeTabId) : null;
+      const activeSes = getActiveTabSession();
+      const targetUrl = tab ? tab.url || '' : '';
+      const cookies = await cookieManager.getCookiesForUrl(activeSes, targetUrl);
+      return {
+        url: targetUrl,
+        host: getHostname(targetUrl),
+        isIncognito: Boolean(tab && tab.isIncognito),
+        cookies,
+        rules: cookieManager.getRules()
+      };
+    });
+    ipcMain.handle('cookies:set', async (_e, { cookie, originalCookie = null, useActiveSession = false }) => {
+      try {
+        const ses = useActiveSession ? getActiveTabSession() : defaultSes;
+        const tab = activeTabId ? tabs.get(activeTabId) : null;
+        const fallbackUrl = useActiveSession && tab ? tab.url || '' : '';
+        await cookieManager.saveCookie(ses, cookie, originalCookie, fallbackUrl);
+        broadcastInternal({ type: 'cookies' });
+        showShellToast(`已儲存 Cookie：${cookie.name}`);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, message: `儲存失敗：${err.message}` };
+      }
+    });
+    ipcMain.handle('cookies:delete-one', async (_e, cookie, opts = {}) => {
+      try {
+        const ses = opts && opts.useActiveSession ? getActiveTabSession() : defaultSes;
+        const res = await cookieManager.deleteCookie(ses, cookie, Boolean(opts && opts.force));
+        if (res.ok) broadcastInternal({ type: 'cookies' });
+        return res;
+      } catch (err) {
+        return { ok: false, message: err.message };
+      }
+    });
+    ipcMain.handle('cookies:delete-active-all', async () => {
+      const tab = activeTabId ? tabs.get(activeTabId) : null;
+      if (!tab || !tab.url) return { ok: false, message: '無有效網址' };
+      const res = await cookieManager.deleteAllForUrl(getActiveTabSession(), tab.url);
+      broadcastInternal({ type: 'cookies' });
+      const msg = res.skippedProtected > 0
+        ? `已刪除 ${res.deleted} 個 Cookie（保留 ${res.skippedProtected} 個受保護 Cookie）`
+        : `已刪除目前網站的 ${res.deleted} 個 Cookie`;
+      showShellToast(msg);
+      return { ...res, message: msg };
+    });
+    ipcMain.handle('cookies:toggle-protect', (_e, cookie) => {
+      try {
+        const res = cookieManager.toggleProtect(cookie);
+        broadcastInternal({ type: 'cookies' });
+        showShellToast(res.protected ? `已鎖定保護 Cookie「${cookie.name}」（唯讀防改寫）` : `已解除 Cookie「${cookie.name}」的鎖定保護`);
+        return res;
+      } catch (err) {
+        return { ok: false, message: err.message };
+      }
+    });
+    ipcMain.handle('cookies:unprotect-key', (_e, key) => {
+      const ok = cookieManager.removeProtectedByKey(key);
+      broadcastInternal({ type: 'cookies' });
+      return { ok };
+    });
+    ipcMain.handle('cookies:block-add', async (_e, rule, useActiveSession = false) => {
+      try {
+        const ses = useActiveSession ? getActiveTabSession() : defaultSes;
+        const res = await cookieManager.addBlockedRule(ses, rule || {});
+        broadcastInternal({ type: 'cookies' });
+        showShellToast(`已封鎖 Cookie 規則（同步清除 ${res.removedCount} 筆）`);
+        return res;
+      } catch (err) {
+        return { ok: false, message: err.message };
+      }
+    });
+    ipcMain.handle('cookies:block-remove', (_e, id) => {
+      cookieManager.removeBlockedRule(id);
+      broadcastInternal({ type: 'cookies' });
       return { ok: true };
+    });
+    ipcMain.handle('cookies:get-rules', () => cookieManager.getRules());
+    ipcMain.handle('cookies:export-active-json', async () => {
+      const tab = activeTabId ? tabs.get(activeTabId) : null;
+      const list = tab && tab.url ? await cookieManager.getCookiesForUrl(getActiveTabSession(), tab.url) : [];
+      const json = cookieManager.exportToJson(list);
+      clipboard.writeText(json);
+      showShellToast(`已複製 ${list.length} 個 Cookie (EditThisCookie JSON) 到剪貼簿`);
+      return { ok: true, count: list.length, json };
+    });
+    ipcMain.handle('cookies:export-file-json', async (_e, { scope = 'active', domain = '' } = {}) => {
+      let list = [];
+      let defaultName = `cookies_${new Date().toISOString().slice(0, 10)}.json`;
+      if (scope === 'active') {
+        const tab = activeTabId ? tabs.get(activeTabId) : null;
+        list = tab && tab.url ? await cookieManager.getCookiesForUrl(getActiveTabSession(), tab.url) : [];
+        const h = tab ? getHostname(tab.url) : '';
+        if (h) defaultName = `cookies_${h}_${new Date().toISOString().slice(0, 10)}.json`;
+      } else {
+        const all = await cookieManager.getAllCookies(defaultSes);
+        if (domain) {
+          const clean = domain.replace(/^\./, '').toLowerCase();
+          list = all.filter((c) => {
+            const h = (c.domain || '').replace(/^\./, '').toLowerCase();
+            return h === clean || h.endsWith('.' + clean);
+          });
+          defaultName = `cookies_${clean}_${new Date().toISOString().slice(0, 10)}.json`;
+        } else {
+          list = all;
+        }
+      }
+      const res = await dialog.showSaveDialog(mainWindow, {
+        title: '匯出 EditThisCookie 相容 JSON 檔',
+        defaultPath: defaultName,
+        filters: [{ name: 'JSON', extensions: ['json'] }]
+      });
+      if (res.canceled || !res.filePath) return { canceled: true };
+      try {
+        fs.writeFileSync(res.filePath, cookieManager.exportToJson(list), 'utf-8');
+        showShellToast(`已匯出 ${list.length} 個 Cookie 至 ${path.basename(res.filePath)}`);
+        return { ok: true, count: list.length, message: `已匯出 ${list.length} 個 Cookie 至 ${path.basename(res.filePath)}` };
+      } catch (err) {
+        return { ok: false, message: `匯出失敗：${err.message}` };
+      }
+    });
+    ipcMain.handle('cookies:import-json', async (_e, { jsonText, useActiveSession = true }) => {
+      try {
+        const ses = useActiveSession ? getActiveTabSession() : defaultSes;
+        const tab = activeTabId ? tabs.get(activeTabId) : null;
+        const fallbackUrl = useActiveSession && tab ? tab.url || '' : '';
+        const res = await cookieManager.importFromJson(ses, jsonText, fallbackUrl);
+        broadcastInternal({ type: 'cookies' });
+        const msg = res.failed > 0
+          ? `已匯入 ${res.imported} 個 Cookie（${res.failed} 個略過：${res.errors[0] || ''}）`
+          : `成功匯入 ${res.imported} 個 Cookie（重新整理網頁生效）`;
+        showShellToast(msg, !res.ok);
+        return { ...res, message: msg };
+      } catch (err) {
+        return { ok: false, message: err.message };
+      }
+    });
+    ipcMain.handle('cookies:import-file-json', async (_e, { useActiveSession = false } = {}) => {
+      const pick = await dialog.showOpenDialog(mainWindow, {
+        title: '選擇 EditThisCookie / JSON Cookie 檔',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON', extensions: ['json'] }]
+      });
+      if (pick.canceled || !pick.filePaths[0]) return { canceled: true };
+      try {
+        const text = fs.readFileSync(pick.filePaths[0], 'utf-8');
+        const ses = useActiveSession ? getActiveTabSession() : defaultSes;
+        const tab = activeTabId ? tabs.get(activeTabId) : null;
+        const fallbackUrl = useActiveSession && tab ? tab.url || '' : '';
+        const res = await cookieManager.importFromJson(ses, text, fallbackUrl);
+        broadcastInternal({ type: 'cookies' });
+        const msg = res.failed > 0
+          ? `已匯入 ${res.imported} 個 Cookie（${res.failed} 個失敗）`
+          : `成功從檔案匯入 ${res.imported} 個 Cookie`;
+        showShellToast(msg, !res.ok);
+        return { ...res, message: msg };
+      } catch (err) {
+        return { ok: false, message: `匯入失敗：${err.message}` };
+      }
     });
     ipcMain.handle('cookies:delete-domain', async (_e, domain) => {
       const all = await defaultSes.cookies.get({});
       const cleanTarget = domain.replace(/^\./, '').toLowerCase();
+      let skipped = 0;
       for (const c of all) {
         const host = (c.domain || '').replace(/^\./, '').toLowerCase();
         if (host === cleanTarget || host.endsWith('.' + cleanTarget)) {
-          await defaultSes.cookies.remove(buildCookieUrl(c), c.name);
+          if (cookieManager.isProtected(c)) {
+            skipped += 1;
+            continue;
+          }
+          await cookieManager.deleteCookie(defaultSes, c, false);
         }
       }
-      return { ok: true };
+      return { ok: true, skippedProtected: skipped };
     });
     ipcMain.handle('cookies:clear-all', async () => {
       await defaultSes.clearStorageData({ storages: ['cookies'] });
