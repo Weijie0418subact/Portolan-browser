@@ -100,6 +100,9 @@ contextBridge.exposeInMainWorld('browserAPI', {
   dismissWebStoreBar: (extId) => ipcRenderer.send('ext:dismiss-cws', extId),
   openChromeWebStore: () => ipcRenderer.send('ext:open-store'),
   setExtensionEnabled: (idOrKey, enabled) => ipcRenderer.invoke('ext:set-enabled', idOrKey, Boolean(enabled)),
+  setExtensionPinned: (idOrKey, pinned) => ipcRenderer.invoke('ext:set-pinned', idOrKey, Boolean(pinned)),
+  openExtensionPopup: (idOrKey, pos) => ipcRenderer.send('ext:open-popup', idOrKey, pos),
+  openExtensionContextMenu: (idOrKey, pos) => ipcRenderer.send('menu:ext-context', idOrKey, pos),
   removeExtension: (id) => ipcRenderer.invoke('ext:remove', id),
 
   // 廣告攔截

@@ -243,6 +243,10 @@ let nextTabId = 1;
 let stateThrottleTimer = null;
 let sessionSaveTimer = null;
 let windowStateTimer = null;
+let extPopupWin = null;
+let extPopupExtId = '';
+let extPopupAnchor = null; // { x, y } in mainWindow content DIP
+let lastExtPopupClosed = { extId: '', time: 0 };
 
 function isInternalHtmlUrl(rawUrl) {
   return String(rawUrl || '').toLowerCase().startsWith(INTERNAL_HTML_URL_LOWER);
@@ -850,6 +854,7 @@ function sendState() {
     downloads: store.getDownloads().slice(0, 40),
     notes: store.getNotes(),
     extensions: extManager.list(),
+    activeExtPopupId: extPopupWin && !extPopupWin.isDestroyed() ? extPopupExtId : '',
     extensionsDir: extManager.extensionsDir,
     adblock: adBlocker.getState(),
     userDataDir: USER_DATA_DIR
@@ -2088,6 +2093,8 @@ function navigateTab(tab, rawInput) {
       }
     });
   }
+  scheduleSessionSave();
+  sendState();
   if (activeTabId === tab.id && !tab.view.webContents.isDestroyed()) {
     if (internalInfo && internalInfo.route === 'newtab') {
       focusOmnibox();
@@ -2095,8 +2102,6 @@ function navigateTab(tab, rawInput) {
       tab.view.webContents.focus();
     }
   }
-  scheduleSessionSave();
-  sendState();
 }
 
 function insertTabAdjacent(newTab, anchorTabId, openerTabId) {
@@ -2471,6 +2476,7 @@ function switchTab(id, opts = {}) {
   if (overlayState.mode && overlayState.mode !== 'find') {
     overlayState.mode = null;
   }
+  closeExtensionPopup(false);
 
   if (activeTabId && tabs.has(activeTabId) && activeTabId !== id) {
     const prevTab = tabs.get(activeTabId);
@@ -2492,6 +2498,8 @@ function switchTab(id, opts = {}) {
 
   syncContentViews();
   mainWindow.webContents.send('ui:hover-url', '');
+  scheduleSessionSave();
+  sendState();
 
   if (opts.focusOmnibox) {
     focusOmnibox();
@@ -2500,8 +2508,6 @@ function switchTab(id, opts = {}) {
   } else if (nextTab.view && !nextTab.view.webContents.isDestroyed()) {
     nextTab.view.webContents.focus();
   }
-  scheduleSessionSave();
-  sendState();
 }
 
 function closeTab(id) {
@@ -2908,8 +2914,230 @@ function focusOmnibox() {
   if (overlayState.mode && overlayState.mode !== 'find' && overlayState.mode !== 'omnibox') {
     closeTransientOverlay(false);
   }
+  closeExtensionPopup(false);
+  const activeTab = activeTabId ? tabs.get(activeTabId) : null;
   mainWindow.webContents.focus();
-  mainWindow.webContents.send('ui:focus-omnibox');
+  mainWindow.webContents.send('ui:focus-omnibox', {
+    url: activeTab ? activeTab.url || '' : ''
+  });
+}
+
+// ==========================================
+// 6.5 Chrome 風格擴充功能浮動彈出小窗 (Extension Action Popup)
+// ==========================================
+function computeExtPopupBounds(anchor, width, height) {
+  const cb = mainWindow.getContentBounds();
+  const ax = anchor && typeof anchor.x === 'number' ? anchor.x : cb.width - 72;
+  const ay = anchor && typeof anchor.y === 'number' ? anchor.y : getTopBarHeight() + 2;
+  const rawX = Math.round(cb.x + ax - width);
+  const rawY = Math.round(cb.y + ay);
+
+  const disp = screen.getDisplayMatching({ x: cb.x + Math.round(ax), y: rawY, width: 10, height: 10 });
+  const wa = disp && disp.workArea ? disp.workArea : { x: 0, y: 0, width: 1920, height: 1080 };
+  const clampedW = Math.min(Math.max(220, Math.round(width)), Math.max(240, wa.width - 16));
+  const clampedH = Math.min(Math.max(96, Math.round(height)), Math.max(180, wa.height - 16));
+  const clampedX = Math.max(wa.x + 8, Math.min(wa.x + wa.width - clampedW - 8, rawX));
+  const clampedY = Math.max(wa.y + 8, Math.min(wa.y + wa.height - clampedH - 8, rawY));
+  return { x: clampedX, y: clampedY, width: clampedW, height: clampedH };
+}
+
+function closeExtensionPopup(refocusMain = false) {
+  if (!extPopupWin) return;
+  const closingId = extPopupExtId;
+  const win = extPopupWin;
+  extPopupWin = null;
+  extPopupExtId = '';
+  extPopupAnchor = null;
+  lastExtPopupClosed = { extId: closingId, time: Date.now() };
+  try {
+    if (!win.isDestroyed()) win.destroy();
+  } catch {}
+  if (refocusMain && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.focus();
+  }
+  sendState();
+}
+
+function openExtensionPopup(idOrKey, pos) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const ext = extManager.findByIdOrKey(idOrKey);
+  if (!ext) return;
+  if (!ext.enabled) {
+    showShellToast(`「${ext.name}」目前已暫停，請先開啟開關啟用`);
+    return;
+  }
+
+  // 點擊同一個擴充圖示時支援開關切換（含 blur 先觸發的防連點重開保護）
+  if (extPopupWin && !extPopupWin.isDestroyed() && extPopupExtId === ext.id) {
+    closeExtensionPopup(true);
+    return;
+  }
+  if (lastExtPopupClosed.extId === ext.id && Date.now() - lastExtPopupClosed.time < 220) {
+    lastExtPopupClosed = { extId: '', time: 0 };
+    return;
+  }
+
+  closeTransientOverlay(false);
+  closeExtensionPopup(false);
+
+  if (!ext.popupUrl) {
+    if (ext.optionsUrl) {
+      createTab(ext.optionsUrl, true, { adjacentToTabId: activeTabId, openerTabId: activeTabId });
+      showShellToast(`已開啟「${ext.name}」選項設定頁`);
+    } else {
+      showShellToast(`「${ext.name}」無彈出小窗介面，已自動於網頁背景運作（右鍵可管理）`);
+    }
+    return;
+  }
+
+  const isLight = resolveEffectiveMode(store.getSettings()) === 'light';
+  const initW = 368;
+  const initH = 280;
+  extPopupAnchor = pos && typeof pos.x === 'number' ? pos : null;
+  const initBounds = computeExtPopupBounds(extPopupAnchor, initW, initH);
+
+  const pop = new BrowserWindow({
+    parent: mainWindow,
+    x: initBounds.x,
+    y: initBounds.y,
+    width: initBounds.width,
+    height: initBounds.height,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    show: false,
+    roundedCorners: true,
+    hasShadow: true,
+    backgroundColor: isLight ? '#ffffff' : '#202124',
+    webPreferences: {
+      session: session.defaultSession,
+      preload: path.join(__dirname, 'ext-popup-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  });
+
+  extPopupWin = pop;
+  extPopupExtId = ext.id;
+  sendState();
+
+  let shown = false;
+  const revealPopup = () => {
+    if (shown || !extPopupWin || extPopupWin !== pop || pop.isDestroyed()) return;
+    shown = true;
+    pop.show();
+    pop.focus();
+    sendState();
+  };
+
+  pop.once('ready-to-show', revealPopup);
+  const fallbackTimer = setTimeout(revealPopup, 220);
+
+  pop.webContents.setWindowOpenHandler(({ url }) => {
+    closeExtensionPopup(true);
+    if (url) {
+      createTab(url, true, { adjacentToTabId: activeTabId, openerTabId: activeTabId });
+    }
+    return { action: 'deny' };
+  });
+
+  pop.webContents.on('will-navigate', (ev, url) => {
+    if (url && /^https?:\/\//i.test(url)) {
+      ev.preventDefault();
+      closeExtensionPopup(true);
+      createTab(url, true, { adjacentToTabId: activeTabId, openerTabId: activeTabId });
+    }
+  });
+
+  pop.webContents.on('before-input-event', (ev, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape') {
+      ev.preventDefault();
+      closeExtensionPopup(true);
+    }
+  });
+
+  pop.on('blur', () => {
+    if (!extPopupWin || extPopupWin !== pop || pop.isDestroyed()) return;
+    if (pop.webContents && !pop.webContents.isDestroyed() && pop.webContents.isDevToolsFocused()) return;
+    closeExtensionPopup(false);
+  });
+
+  pop.on('closed', () => {
+    clearTimeout(fallbackTimer);
+    if (extPopupWin === pop) {
+      extPopupWin = null;
+      extPopupExtId = '';
+      extPopupAnchor = null;
+      sendState();
+    }
+  });
+
+  pop.loadURL(ext.popupUrl).catch((err) => {
+    closeExtensionPopup(true);
+    showShellToast(`開啟擴充彈出小窗失敗：${err.message}`, true);
+  });
+}
+
+function openExtensionContextMenu(idOrKey, pos) {
+  const ext = extManager.findByIdOrKey(idOrKey);
+  if (!ext) return;
+  const keyId = ext.key || ext.id;
+  const template = [
+    { label: `${ext.name} (v${ext.version})`, enabled: false },
+    { type: 'separator' }
+  ];
+  if (ext.enabled && ext.popupUrl) {
+    template.push({
+      label: '開啟擴充彈出小窗',
+      click: () => openExtensionPopup(keyId, pos)
+    });
+  }
+  if (ext.enabled && ext.optionsUrl) {
+    template.push({
+      label: '擴充功能選項',
+      click: () => createTab(ext.optionsUrl, true, { adjacentToTabId: activeTabId, openerTabId: activeTabId })
+    });
+  }
+  template.push(
+    {
+      label: '釘選至工具列',
+      type: 'checkbox',
+      checked: ext.pinned !== false,
+      click: () => {
+        extManager.setPinned(keyId, ext.pinned === false);
+        sendState();
+      }
+    },
+    {
+      label: '啟用此擴充功能',
+      type: 'checkbox',
+      checked: ext.enabled !== false,
+      click: async () => {
+        if (ext.enabled !== false) closeExtensionPopup(false);
+        await extManager.setEnabled(keyId, ext.enabled === false);
+        sendState();
+      }
+    },
+    { type: 'separator' },
+    {
+      label: '管理所有擴充功能',
+      click: () => togglePanel('extensions')
+    },
+    {
+      label: '從 Portolan 移除',
+      click: () => {
+        closeExtensionPopup(false);
+        extManager.remove(keyId);
+        sendState();
+      }
+    }
+  );
+  popupAt(template, pos);
 }
 
 function reloadTab(tab, ignoreCache = false) {
@@ -4473,10 +4701,15 @@ function createWindow() {
     if (overlayState.mode && overlayState.mode !== 'find' && overlayState.mode !== 'palette') {
       closeTransientOverlay(false);
     }
+    closeExtensionPopup(false);
     updateActiveViewBounds();
     scheduleWindowStateSave();
   });
-  mainWindow.on('move', scheduleWindowStateSave);
+  mainWindow.on('move', () => {
+    closeExtensionPopup(false);
+    scheduleWindowStateSave();
+  });
+  mainWindow.on('minimize', () => closeExtensionPopup(false));
   mainWindow.on('maximize', () => {
     updateActiveViewBounds();
     scheduleWindowStateSave();
@@ -4513,6 +4746,7 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    closeExtensionPopup(false);
     if (overlayView) {
       try {
         if (!overlayView.webContents.isDestroyed()) overlayView.webContents.close();
@@ -5007,6 +5241,7 @@ if (gotSingleInstanceLock) {
     ipcMain.on('menu:bookmark-overflow', (_e, overflowIds, pos) => openBookmarkOverflowMenu(overflowIds, pos));
     ipcMain.on('menu:bookmarks-bar-empty', (_e, pos) => openBookmarksBarEmptyMenu(pos));
     ipcMain.on('menu:screenshot', (_e, pos) => openScreenshotMenu(pos));
+    ipcMain.on('menu:ext-context', (_e, idOrKey, pos) => openExtensionContextMenu(idOrKey, pos));
     ipcMain.on('menu:main', (_e, pos) => openMainMenu(pos));
     ipcMain.on('menu:profile', (_e, pos) => openProfileMenu(pos));
     ipcMain.on('internal:bookmark-context', (_e, bmId) => openBookmarkContextMenu(bmId, null));
@@ -5590,8 +5825,104 @@ if (gotSingleInstanceLock) {
     });
 
     ipcMain.on('ext:open-store', () => createTab(CWS_HOME_URL, true));
+    ipcMain.on('ext:open-popup', (_e, idOrKey, pos) => openExtensionPopup(idOrKey, pos));
+
+    ipcMain.on('ext-popup:get-context', (event) => {
+      const toTabSnap = (t, idx) => {
+        const wcId = t.view && !t.view.webContents.isDestroyed() ? t.view.webContents.id : t.id;
+        return {
+          id: wcId,
+          index: idx,
+          windowId: 1,
+          active: t.id === activeTabId,
+          highlighted: t.id === activeTabId,
+          selected: t.id === activeTabId,
+          currentWindow: true,
+          pinned: Boolean(t.pinned),
+          audible: Boolean(t.isAudible),
+          discarded: Boolean(t.isSleeping),
+          autoDiscardable: true,
+          mutedInfo: { muted: Boolean(t.isMuted), reason: 'user' },
+          incognito: Boolean(t.isIncognito),
+          status: t.isLoading ? 'loading' : 'complete',
+          title: t.title || '',
+          url: t.url || '',
+          favIconUrl: t.favicon || ''
+        };
+      };
+      const list = Array.from(tabs.values());
+      const allTabs = list.map((t, idx) => toTabSnap(t, idx));
+      const activeIdx = list.findIndex((t) => t.id === activeTabId);
+      const activeSnap = activeIdx >= 0 ? allTabs[activeIdx] : null;
+      event.returnValue = { activeTab: activeSnap, allTabs };
+    });
+
+    ipcMain.on('ext-popup:resize', (event, size) => {
+      if (!extPopupWin || extPopupWin.isDestroyed() || event.sender !== extPopupWin.webContents) return;
+      if (!size || typeof size.width !== 'number' || typeof size.height !== 'number') return;
+      const cur = extPopupWin.getBounds();
+      if (Math.abs(cur.width - size.width) < 3 && Math.abs(cur.height - size.height) < 3) return;
+      const next = computeExtPopupBounds(extPopupAnchor, size.width, size.height);
+      extPopupWin.setBounds(next);
+    });
+
+    ipcMain.handle('ext-popup:tabs-create', (_e, props = {}) => {
+      const url = typeof props.url === 'string' && props.url.trim() ? props.url.trim() : 'chrome://newtab';
+      const switchTo = props.active !== false;
+      if (switchTo) closeExtensionPopup(true);
+      const newId = createTab(url, switchTo, { adjacentToTabId: activeTabId, openerTabId: activeTabId });
+      const created = tabs.get(newId);
+      const wcId = created && created.view && !created.view.webContents.isDestroyed() ? created.view.webContents.id : newId;
+      return { id: wcId, url: created ? created.url : url, active: switchTo, windowId: 1 };
+    });
+
+    ipcMain.handle('ext-popup:tabs-update', (_e, targetWcId, props = {}) => {
+      let targetTab = null;
+      for (const t of tabs.values()) {
+        const wcId = t.view && !t.view.webContents.isDestroyed() ? t.view.webContents.id : t.id;
+        if (wcId === targetWcId || t.id === targetWcId) { targetTab = t; break; }
+      }
+      if (!targetTab && activeTabId) targetTab = tabs.get(activeTabId);
+      if (!targetTab) return null;
+      if (typeof props.muted === 'boolean' && targetTab.isMuted !== props.muted) {
+        toggleMuteTab(targetTab.id);
+      }
+      if (typeof props.pinned === 'boolean' && Boolean(targetTab.pinned) !== props.pinned) {
+        togglePinTab(targetTab.id);
+      }
+      if (typeof props.url === 'string' && props.url.trim()) {
+        navigateTab(targetTab, props.url.trim());
+      }
+      if (props.active === true && targetTab.id !== activeTabId) {
+        switchTab(targetTab.id);
+      }
+      const wcId = targetTab.view && !targetTab.view.webContents.isDestroyed() ? targetTab.view.webContents.id : targetTab.id;
+      return { id: wcId, url: targetTab.url, title: targetTab.title, active: targetTab.id === activeTabId, windowId: 1 };
+    });
+
+    ipcMain.handle('ext-popup:tabs-reload', (_e, targetWcId, props = {}) => {
+      let targetTab = null;
+      for (const t of tabs.values()) {
+        const wcId = t.view && !t.view.webContents.isDestroyed() ? t.view.webContents.id : t.id;
+        if (wcId === targetWcId || t.id === targetWcId) { targetTab = t; break; }
+      }
+      if (!targetTab && activeTabId) targetTab = tabs.get(activeTabId);
+      if (targetTab) reloadTab(targetTab, Boolean(props && props.bypassCache));
+      return true;
+    });
+
+    ipcMain.handle('ext:set-pinned', (_e, idOrKey, pinned) => {
+      try {
+        const info = extManager.setPinned(idOrKey, Boolean(pinned));
+        sendState();
+        return { ok: true, ext: info };
+      } catch (err) {
+        return { ok: false, message: err.message };
+      }
+    });
 
     ipcMain.handle('ext:remove', (_e, id) => {
+      closeExtensionPopup(false);
       const removed = extManager.remove(id);
       updateActiveViewBounds();
       sendState();
@@ -5600,6 +5931,7 @@ if (gotSingleInstanceLock) {
 
     ipcMain.handle('ext:set-enabled', async (_e, idOrKey, enabled) => {
       try {
+        if (!enabled) closeExtensionPopup(false);
         const info = await extManager.setEnabled(idOrKey, Boolean(enabled));
         updateActiveViewBounds();
         sendState();

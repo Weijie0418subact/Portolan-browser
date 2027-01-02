@@ -28,8 +28,9 @@ class ExtensionManager {
     this.stateFile = path.join(userDataDir, 'extensions-state.json');
     fs.mkdirSync(this.extensionsDir, { recursive: true });
     this.session = null;
-    this.entries = new Map(); // folderKey (basename) -> extension info { key, id, enabled, ... }
+    this.entries = new Map(); // folderKey (basename) -> extension info { key, id, enabled, pinned, iconDataUrl, ... }
     this.disabledFolders = new Set();
+    this.unpinnedFolders = new Set();
     this._loadState();
   }
 
@@ -49,6 +50,9 @@ class ExtensionManager {
         if (Array.isArray(raw.disabledFolders)) {
           this.disabledFolders = new Set(raw.disabledFolders.filter((x) => typeof x === 'string' && x));
         }
+        if (Array.isArray(raw.unpinnedFolders)) {
+          this.unpinnedFolders = new Set(raw.unpinnedFolders.filter((x) => typeof x === 'string' && x));
+        }
       }
     } catch (err) {
       console.error('讀取擴充開關狀態失敗:', err.message);
@@ -57,7 +61,14 @@ class ExtensionManager {
 
   _saveState() {
     const tmp = `${this.stateFile}.tmp`;
-    const payload = JSON.stringify({ disabledFolders: Array.from(this.disabledFolders) }, null, 2);
+    const payload = JSON.stringify(
+      {
+        disabledFolders: Array.from(this.disabledFolders),
+        unpinnedFolders: Array.from(this.unpinnedFolders)
+      },
+      null,
+      2
+    );
     try {
       fs.writeFileSync(tmp, payload, 'utf-8');
       fs.renameSync(tmp, this.stateFile);
@@ -176,6 +187,52 @@ class ExtensionManager {
     return '';
   }
 
+  _readIconDataUrl(manifestDir, manifest) {
+    try {
+      const iconSources = [
+        manifest.action && manifest.action.default_icon,
+        manifest.browser_action && manifest.browser_action.default_icon,
+        manifest.page_action && manifest.page_action.default_icon,
+        manifest.icons
+      ].filter(Boolean);
+
+      const relCandidates = [];
+      const sizePref = ['32', '48', '64', '128', '24', '16'];
+      for (const src of iconSources) {
+        if (typeof src === 'string' && src.trim()) {
+          relCandidates.push(src.trim());
+        } else if (src && typeof src === 'object') {
+          for (const sz of sizePref) {
+            if (typeof src[sz] === 'string' && src[sz].trim()) relCandidates.push(src[sz].trim());
+          }
+          for (const val of Object.values(src)) {
+            if (typeof val === 'string' && val.trim()) relCandidates.push(val.trim());
+          }
+        }
+      }
+
+      const resolvedRoot = path.resolve(manifestDir);
+      for (const rel of relCandidates) {
+        const cleaned = rel.replace(/^\/+/, '');
+        const full = path.resolve(resolvedRoot, cleaned);
+        if (full !== resolvedRoot && !full.startsWith(resolvedRoot + path.sep)) continue;
+        if (!fs.existsSync(full)) continue;
+        const st = fs.statSync(full);
+        if (!st.isFile() || st.size <= 0 || st.size > 512 * 1024) continue;
+        const ext = path.extname(full).toLowerCase();
+        const mime =
+          ext === '.svg' ? 'image/svg+xml'
+          : ext === '.webp' ? 'image/webp'
+          : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+          : ext === '.gif' ? 'image/gif'
+          : ext === '.ico' ? 'image/x-icon'
+          : 'image/png';
+        return `data:${mime};base64,${fs.readFileSync(full).toString('base64')}`;
+      }
+    } catch {}
+    return '';
+  }
+
   _readManifestMeta(manifestDir, extId = '') {
     try {
       const manifest = JSON.parse(
@@ -202,17 +259,20 @@ class ExtensionManager {
       const unsupportedApis = perms.filter((p) => typeof p === 'string' && UNSUPPORTED_ELECTRON_PERMS.has(p));
       const resolvedName = this._resolveLocalizedMsg(manifestDir, manifest.name, defLoc);
       const resolvedDesc = this._resolveLocalizedMsg(manifestDir, manifest.description, defLoc);
+      const iconDataUrl = this._readIconDataUrl(manifestDir, manifest);
 
       return {
         name: resolvedName || '',
         version: typeof manifest.version === 'string' ? manifest.version : '0.0.0',
         description: resolvedDesc || '',
+        popupRel: typeof popupRel === 'string' ? popupRel : '',
         popupUrl: toExtUrl(popupRel),
         optionsUrl: toExtUrl(optionsRel),
+        iconDataUrl,
         unsupportedApis
       };
     } catch {
-      return { name: '', version: '0.0.0', description: '', popupUrl: '', optionsUrl: '', unsupportedApis: [] };
+      return { name: '', version: '0.0.0', description: '', popupRel: '', popupUrl: '', optionsUrl: '', iconDataUrl: '', unsupportedApis: [] };
     }
   }
 
@@ -235,8 +295,10 @@ class ExtensionManager {
       description: meta.description,
       popupUrl: '',
       optionsUrl: '',
+      iconDataUrl: meta.iconDataUrl || '',
       unsupportedApis: meta.unsupportedApis,
       enabled: false,
+      pinned: !this.unpinnedFolders.has(key),
       path: extDir
     };
     this.entries.set(key, info);
@@ -274,8 +336,10 @@ class ExtensionManager {
       description: meta.description,
       popupUrl: meta.popupUrl,
       optionsUrl: meta.optionsUrl,
+      iconDataUrl: meta.iconDataUrl || '',
       unsupportedApis: meta.unsupportedApis,
       enabled: true,
+      pinned: !this.unpinnedFolders.has(key),
       path: extDir
     };
     this.disabledFolders.delete(key);
@@ -299,6 +363,21 @@ class ExtensionManager {
       }
     }
     return null;
+  }
+
+  findByIdOrKey(idOrKey) {
+    return this._findEntryByIdOrKey(idOrKey);
+  }
+
+  setPinned(idOrKey, pinned) {
+    const info = this._findEntryByIdOrKey(idOrKey);
+    if (!info) throw new Error('找不到指定的擴充功能');
+    const wantPinned = Boolean(pinned);
+    if (wantPinned) this.unpinnedFolders.delete(info.key);
+    else this.unpinnedFolders.add(info.key);
+    info.pinned = wantPinned;
+    this._saveState();
+    return info;
   }
 
   static parseWebStoreExtensionId(input) {
@@ -520,6 +599,7 @@ class ExtensionManager {
     this._safeRemoveDir(info.path);
     this.entries.delete(info.key);
     this.disabledFolders.delete(info.key);
+    this.unpinnedFolders.delete(info.key);
     this._saveState();
     return true;
   }

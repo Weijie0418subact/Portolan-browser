@@ -209,6 +209,13 @@
     .tab.active.in-split::after {
       display: none;
     }
+    .tab.tab-dragging {
+      z-index: 26 !important;
+      opacity: 0.96;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+      transition: none !important;
+      cursor: grabbing;
+    }
     .tab.drag-over-left { box-shadow: inset 3px 0 0 var(--accent); }
     .tab.drag-over-right { box-shadow: inset -3px 0 0 var(--accent); }
 
@@ -565,6 +572,80 @@
 
     .toolbar-divider { width: 1px; height: 18px; background: var(--border-subtle); margin: 0 3px; flex-shrink: 0; }
 
+    /* 工具列已釘選擴充功能圖示列 */
+    .ext-actions-strip {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .ext-actions-strip:empty,
+    .ext-actions-strip.tb-hidden { display: none; }
+    .ext-action-icon-btn {
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--icon-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+      transition: background-color 0.16s var(--ease-smooth), transform 0.18s var(--ease-spring);
+    }
+    .ext-action-icon-btn:hover { background: var(--hover-circle); }
+    .ext-action-icon-btn:active { transform: scale(0.88); }
+    .ext-action-icon-btn.panel-active {
+      background: color-mix(in srgb, var(--accent) 24%, transparent);
+      box-shadow: 0 0 0 1.5px var(--accent);
+    }
+    .ext-action-img {
+      width: 17px;
+      height: 17px;
+      border-radius: 3px;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    .ext-action-monogram {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      background: color-mix(in srgb, var(--accent) 22%, var(--omnibox-bg));
+      color: var(--accent);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .ext-card-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .pin-icon-btn {
+      width: 26px;
+      height: 26px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.16s ease, color 0.16s ease, transform 0.18s var(--ease-spring);
+    }
+    .pin-icon-btn:hover { background: var(--hover-circle); color: var(--text-primary); }
+    .pin-icon-btn.pinned { color: var(--accent); }
+
     .btn-badge {
       position: absolute;
       right: 2px;
@@ -650,10 +731,52 @@
     .bookmark-item:active { transform: scale(0.94); }
     .bookmark-item.folder-item { font-weight: 500; }
     .bookmark-item.bm-hidden-overflow { display: none; }
+    .bookmark-item.bm-dragging-source { opacity: 0.38; }
     .bookmark-item.drop-merge-active {
       background: color-mix(in srgb, var(--accent) 24%, transparent);
       box-shadow: 0 0 0 2px var(--accent);
       transform: scale(1.04);
+    }
+    .bm-drop-indicator {
+      position: fixed;
+      width: 3px;
+      height: 22px;
+      border-radius: 3px;
+      background: var(--accent);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent);
+      pointer-events: none;
+      display: none;
+      z-index: 90;
+    }
+    .bm-drop-indicator.show { display: block; }
+    .bm-drag-ghost {
+      position: fixed;
+      left: 0;
+      top: 0;
+      padding: 5px 10px;
+      border-radius: 14px;
+      background: var(--panel-card);
+      border: 1px solid var(--accent);
+      color: var(--text-primary);
+      font-size: 11.5px;
+      font-weight: 500;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      z-index: 95;
+      white-space: nowrap;
+      max-width: 280px;
+    }
+    .bm-drag-ghost.show { display: inline-flex; }
+    .bm-drag-ghost-badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      color: var(--accent);
     }
     .bookmark-item.bm-drop-left { box-shadow: inset 3px 0 0 var(--accent); }
     .bookmark-item.bm-drop-right { box-shadow: inset -3px 0 0 var(--accent); }
@@ -1400,6 +1523,8 @@
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
     </button>
 
+    <div class="ext-actions-strip" id="extActionsStrip"></div>
+
     <button class="icon-btn" id="extBtn" title="擴充功能">
       <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7s2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/></svg>
       <span class="btn-badge" id="extBadge">0</span>
@@ -1431,6 +1556,8 @@
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
     </button>
   </div>
+  <div class="bm-drop-indicator" id="bmDropIndicator"></div>
+  <div class="bm-drag-ghost" id="bmDragGhost"><span id="bmDragGhostTitle"></span><span class="bm-drag-ghost-badge" id="bmDragGhostBadge">排序</span></div>
 
   <!-- 瀏覽器內建網站權限提示條 -->
   <div class="permission-bar" id="permissionBar">
@@ -1867,6 +1994,7 @@
       volumeOff: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>',
       folder: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
       splitTiny: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
+      pin: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>',
       check: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
       copy: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
     };
@@ -1897,6 +2025,7 @@
     const cookieBtn = document.getElementById('cookieBtn');
     const darkWebBtn = document.getElementById('darkWebBtn');
     const sidePanelBtn = document.getElementById('sidePanelBtn');
+    const extActionsStrip = document.getElementById('extActionsStrip');
     const extBtn = document.getElementById('extBtn');
     const extBadge = document.getElementById('extBadge');
     const downloadsBtn = document.getElementById('downloadsBtn');
@@ -1905,6 +2034,10 @@
     const menuBtn = document.getElementById('menuBtn');
     const bookmarksList = document.getElementById('bookmarksList');
     const bmOverflowBtn = document.getElementById('bmOverflowBtn');
+    const bmDropIndicator = document.getElementById('bmDropIndicator');
+    const bmDragGhost = document.getElementById('bmDragGhost');
+    const bmDragGhostTitle = document.getElementById('bmDragGhostTitle');
+    const bmDragGhostBadge = document.getElementById('bmDragGhostBadge');
 
     const permText = document.getElementById('permText');
     const permRememberCheck = document.getElementById('permRememberCheck');
@@ -1998,8 +2131,10 @@
     const groupPillMap = new Map();
     let knownTabIds = new Set();
     let lastActiveTabId = null;
+    let prevOmniboxTabId = null;
     let lastBookmarksKey = '';
     let lastExtKey = '';
+    let lastToolbarExtKey = '';
     let lastAdblockKey = '';
     let lastReadingKey = '';
     let lastDownloadsKey = '';
@@ -2012,6 +2147,7 @@
     let draggingTabId = null;
     let draggingBookmarkId = null;
     let draggingBookmarkIsFolder = false;
+    let suppressBmClickUntil = 0;
     let overflowBookmarkIds = [];
     const expandedSideFolders = new Set();
     let justFocusedOmnibox = false;
@@ -2189,10 +2325,25 @@
     });
 
     // ==========================================
-    // 拖曳文字或網址至分頁列／導覽列／書籤列
+    // 外部網頁文字或網址拖放至分頁列／導覽列／書籤列（內部拖曳已全面改用 PointerCapture，互不干擾）
     // ==========================================
+    function clearAllDropHighlights() {
+      document.querySelectorAll('.drop-target-active, .drop-merge-active, .bm-drop-left, .bm-drop-right, .drag-over-left, .drag-over-right').forEach((n) => {
+        n.classList.remove('drop-target-active', 'drop-merge-active', 'bm-drop-left', 'bm-drop-right', 'drag-over-left', 'drag-over-right');
+      });
+      bmDropIndicator.classList.remove('show');
+      bmDragGhost.classList.remove('show');
+    }
+
+    window.addEventListener('dragend', clearAllDropHighlights);
+    window.addEventListener('drop', () => setTimeout(clearAllDropHighlights, 0));
+    window.addEventListener('blur', clearAllDropHighlights);
+    document.addEventListener('dragleave', (e) => {
+      if (!e.relatedTarget) clearAllDropHighlights();
+    });
+
     function extractDroppedQuery(e) {
-      if (draggingTabId !== null || !e.dataTransfer) return '';
+      if (draggingTabId !== null || draggingBookmarkId !== null || !e.dataTransfer) return '';
       const uriList = (e.dataTransfer.getData('text/uri-list') || '')
         .split(/\r?\n/)
         .map((l) => l.trim())
@@ -2202,7 +2353,7 @@
     }
 
     function hasExternalTextDrag(e) {
-      if (draggingTabId !== null || !e.dataTransfer) return false;
+      if (draggingTabId !== null || draggingBookmarkId !== null || !e.dataTransfer) return false;
       const types = Array.from(e.dataTransfer.types || []);
       return types.includes('text/uri-list') || types.includes('text/plain');
     }
@@ -2215,10 +2366,18 @@
         el.classList.add('drop-target-active');
       });
       el.addEventListener('dragleave', (e) => {
-        if (!el.contains(e.relatedTarget)) el.classList.remove('drop-target-active');
+        const rect = el.getBoundingClientRect();
+        const outside =
+          e.clientX <= rect.left ||
+          e.clientX >= rect.right ||
+          e.clientY <= rect.top ||
+          e.clientY >= rect.bottom;
+        if (outside || !e.relatedTarget || !el.contains(e.relatedTarget)) {
+          el.classList.remove('drop-target-active');
+        }
       });
       el.addEventListener('drop', (e) => {
-        el.classList.remove('drop-target-active');
+        clearAllDropHighlights();
         if (!hasExternalTextDrag(e)) return;
         const text = extractDroppedQuery(e);
         if (!text) return;
@@ -2228,38 +2387,10 @@
       });
     }
 
-    tabBarEl.addEventListener('dragover', (e) => {
-      if (draggingTabId !== null) {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-      }
-    });
-    tabBarEl.addEventListener('drop', (e) => {
-      if (draggingTabId !== null && !e.target.closest('.tab')) {
-        e.preventDefault();
-        window.browserAPI.reorderTab(draggingTabId, null, true);
-        draggingTabId = null;
-      }
-    });
     bindExternalDropZone(tabBarEl, (text) => window.browserAPI.newTab(text));
     bindExternalDropZone(navBarEl, (text) => {
       window.browserAPI.go(text, false);
       urlInput.blur();
-    });
-
-    bookmarksBarEl.addEventListener('dragover', (e) => {
-      if (draggingBookmarkId !== null && !e.target.closest('.bookmark-item')) {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-      }
-    });
-    bookmarksBarEl.addEventListener('drop', (e) => {
-      if (draggingBookmarkId !== null && !e.target.closest('.bookmark-item')) {
-        e.preventDefault();
-        window.browserAPI.reorderBookmark(draggingBookmarkId, null, true);
-        draggingBookmarkId = null;
-        draggingBookmarkIsFolder = false;
-      }
     });
     bindExternalDropZone(bookmarksBarEl, (text) => {
       if (draggingBookmarkId !== null) return;
@@ -2315,9 +2446,9 @@
       window.browserAPI.openBookmarksBarEmptyMenu({ x: e.clientX, y: e.clientY });
     });
 
-    // 工具列右鍵：自訂工具列按鈕
+    // 工具列右鍵：自訂工具列按鈕（排除擴充圖示本身右鍵）
     navBarEl.addEventListener('contextmenu', (e) => {
-      if (e.target.closest('#urlInput, #backBtn, #forwardBtn')) return;
+      if (e.target.closest('#urlInput, #backBtn, #forwardBtn, .ext-action-icon-btn')) return;
       e.preventDefault();
       window.browserAPI.openToolbarContextMenu({ x: e.clientX, y: e.clientY });
     });
@@ -3110,7 +3241,19 @@
       }
     });
 
-    window.browserAPI.onFocusOmnibox(() => {
+    window.browserAPI.onFocusOmnibox((payload) => {
+      if (payload && typeof payload.url === 'string') {
+        lastActiveUrl = payload.url;
+        urlInput.value = payload.url === 'chrome://newtab' ? '' : payload.url;
+        syncOmniboxTextClass();
+      } else if (lastActiveUrl === 'chrome://newtab') {
+        urlInput.value = '';
+        syncOmniboxTextClass();
+      }
+      if (isOmniboxOpen) {
+        isOmniboxOpen = false;
+        window.browserAPI.omniboxClose();
+      }
       urlInput.focus();
       urlInput.select();
     });
@@ -3206,7 +3349,6 @@
       const el = document.createElement('div');
       el.className = 'tab entering';
       el.dataset.tabId = String(tab.id);
-      el.draggable = true;
 
       const groupLine = document.createElement('span');
       groupLine.className = 'tab-group-underline';
@@ -3258,13 +3400,120 @@
 
       el.append(groupLine, incogDot, splitBadge, faviconWrap, titleSpan, audioBtn, closeBtn, sep);
 
-      // 仿 Chrome：按下左鍵 (mousedown) 立即切換分頁，0ms 延遲且永不被重繪吞掉
-      el.addEventListener('mousedown', (e) => {
-        if (e.button === 0 && !e.target.closest('.tab-close, .tab-audio-btn')) {
-          if (lastActiveTabId !== tab.id) {
-            window.browserAPI.switchTab(tab.id);
-          }
+      // 仿 Chrome 原生滑順 PointerCapture 橫向滑動分頁排序（零 dataTransfer 汙染、滑出分頁列亦不中斷）
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || e.target.closest('.tab-close, .tab-audio-btn')) return;
+        e.preventDefault();
+        if (lastActiveTabId !== tab.id) {
+          window.browserAPI.switchTab(tab.id);
         }
+
+        let startX = e.clientX;
+        let dragStarted = false;
+        const pointerId = e.pointerId;
+
+        const finishTabDrag = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          window.removeEventListener('keydown', onKey);
+          try { if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId); } catch {}
+          if (dragStarted) {
+            el.classList.remove('tab-dragging');
+            el.style.transform = '';
+            draggingTabId = null;
+            if (lastShellState) reconcileTabsStrip(lastShellState);
+          }
+        };
+
+        const onKey = (ke) => {
+          if (ke.key === 'Escape' && dragStarted) finishTabDrag();
+        };
+
+        const onMove = (ev) => {
+          let dx = ev.clientX - startX;
+          if (!dragStarted) {
+            if (Math.abs(dx) < 6) return;
+            dragStarted = true;
+            draggingTabId = tab.id;
+            el.classList.add('tab-dragging');
+            try { el.setPointerCapture(pointerId); } catch {}
+          }
+
+          const isPinned = el.classList.contains('pinned');
+          const sameZoneTabs = Array.from(tabsStrip.querySelectorAll('.tab')).filter(
+            (n) => n.classList.contains('pinned') === isPinned
+          );
+          if (sameZoneTabs.length > 1) {
+            const firstTab = sameZoneTabs[0];
+            const lastTab = sameZoneTabs[sameZoneTabs.length - 1];
+            const minLeft = firstTab.offsetLeft - 6;
+            const maxRight = lastTab.offsetLeft + lastTab.offsetWidth + 6;
+            const curLeft = el.offsetLeft;
+            dx = Math.max(minLeft - curLeft, Math.min(maxRight - (curLeft + el.offsetWidth), dx));
+          }
+
+          // 檢查與相鄰同區分頁中心點交叉，即時滑順交換 DOM 並同步排序
+          let idx = sameZoneTabs.indexOf(el);
+          if (dx > 0 && idx >= 0 && idx < sameZoneTabs.length - 1) {
+            const nextTab = sameZoneTabs[idx + 1];
+            const dragCenter = el.offsetLeft + dx + el.offsetWidth / 2;
+            const nextCenter = nextTab.offsetLeft + nextTab.offsetWidth / 2;
+            if (dragCenter > nextCenter) {
+              const oldElLeft = el.offsetLeft;
+              const oldNextLeft = nextTab.offsetLeft;
+              tabsStrip.insertBefore(el, nextTab.nextSibling);
+              const shift = el.offsetLeft - oldElLeft;
+              startX += shift;
+              dx = ev.clientX - startX;
+              const sibDelta = oldNextLeft - nextTab.offsetLeft;
+              if (sibDelta && nextTab.animate) {
+                nextTab.animate(
+                  [{ transform: `translateX(${sibDelta}px)` }, { transform: 'translateX(0)' }],
+                  { duration: 155, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+                );
+              }
+              window.browserAPI.reorderTab(tab.id, Number(nextTab.dataset.tabId), true);
+            }
+          } else if (dx < 0 && idx > 0) {
+            const prevTab = sameZoneTabs[idx - 1];
+            const dragCenter = el.offsetLeft + dx + el.offsetWidth / 2;
+            const prevCenter = prevTab.offsetLeft + prevTab.offsetWidth / 2;
+            if (dragCenter < prevCenter) {
+              const oldElLeft = el.offsetLeft;
+              const oldPrevLeft = prevTab.offsetLeft;
+              let refNode = prevTab;
+              const maybePill = prevTab.previousElementSibling;
+              if (maybePill && maybePill.classList.contains('tab-group-pill') && lastShellState) {
+                const myObj = lastShellState.tabs.find((x) => x.id === tab.id);
+                if (!myObj || myObj.groupId !== maybePill.dataset.groupId) {
+                  refNode = maybePill;
+                }
+              }
+              tabsStrip.insertBefore(el, refNode);
+              const shift = el.offsetLeft - oldElLeft;
+              startX += shift;
+              dx = ev.clientX - startX;
+              const sibDelta = oldPrevLeft - prevTab.offsetLeft;
+              if (sibDelta && prevTab.animate) {
+                prevTab.animate(
+                  [{ transform: `translateX(${sibDelta}px)` }, { transform: 'translateX(0)' }],
+                  { duration: 155, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+                );
+              }
+              window.browserAPI.reorderTab(tab.id, Number(prevTab.dataset.tabId), false);
+            }
+          }
+
+          el.style.transform = `translateX(${Math.round(dx)}px)`;
+        };
+
+        const onUp = () => finishTabDrag();
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+        window.addEventListener('keydown', onKey);
       });
 
       el.addEventListener('auxclick', (e) => {
@@ -3284,52 +3533,27 @@
         window.browserAPI.openTabContextMenu(tab.id, { x: e.clientX, y: e.clientY });
       });
 
-      el.addEventListener('dragstart', (e) => {
-        draggingTabId = tab.id;
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', String(tab.id));
-      });
+      // 仍保留外部文字／網址從網頁拖到指定分頁直接導覽
       el.addEventListener('dragover', (e) => {
-        if (draggingTabId !== null && draggingTabId !== tab.id) {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
-          const rect = el.getBoundingClientRect();
-          const after = e.clientX > rect.left + rect.width / 2;
-          el.classList.toggle('drag-over-left', !after);
-          el.classList.toggle('drag-over-right', after);
-        } else if (hasExternalTextDrag(e)) {
+        if (hasExternalTextDrag(e)) {
           e.preventDefault();
           e.dataTransfer.dropEffect = 'copy';
           el.classList.add('drop-target-active');
         }
       });
       el.addEventListener('dragleave', () => {
-        el.classList.remove('drag-over-left', 'drag-over-right', 'drop-target-active');
+        el.classList.remove('drop-target-active');
       });
       el.addEventListener('drop', (e) => {
-        e.preventDefault();
-        const rect = el.getBoundingClientRect();
-        const after = e.clientX > rect.left + rect.width / 2;
-        el.classList.remove('drag-over-left', 'drag-over-right', 'drop-target-active');
-        if (draggingTabId !== null && draggingTabId !== tab.id) {
-          e.stopPropagation();
-          window.browserAPI.reorderTab(draggingTabId, tab.id, after);
-          draggingTabId = null;
-          return;
-        }
+        el.classList.remove('drop-target-active');
+        if (!hasExternalTextDrag(e)) return;
         const dropped = extractDroppedQuery(e);
         if (dropped) {
+          e.preventDefault();
           e.stopPropagation();
+          clearAllDropHighlights();
           window.browserAPI.navigateTabById(tab.id, dropped);
         }
-        draggingTabId = null;
-      });
-      el.addEventListener('dragend', () => {
-        draggingTabId = null;
-        tabsStrip.querySelectorAll('.drag-over-left, .drag-over-right').forEach((n) => {
-          n.classList.remove('drag-over-left', 'drag-over-right');
-        });
-        if (lastShellState) reconcileTabsStrip(lastShellState);
       });
 
       el.addEventListener('animationend', () => el.classList.remove('entering'), { once: true });
@@ -3651,6 +3875,7 @@
       cookieBtn.classList.toggle('tb-hidden', tb.cookies === false);
       darkWebBtn.classList.toggle('tb-hidden', tb.darkWeb === false);
       sidePanelBtn.classList.toggle('tb-hidden', tb.sidePanel === false);
+      extActionsStrip.classList.toggle('tb-hidden', tb.extensions === false);
       extBtn.classList.toggle('tb-hidden', tb.extensions === false);
       downloadsBtn.classList.toggle('tb-hidden', tb.downloads === false);
 
@@ -3724,13 +3949,21 @@
       reconcileTabsStrip(state);
       layoutSplitVisuals();
 
-      // 2. 導覽列與 Omnibox
+      // 2. 導覽列與 Omnibox（開新分頁或切換分頁時強制同步網址列，避免殘留上一分頁網址）
       const currentUrl = state.activeUrl || '';
+      const displayUrl = currentUrl === 'chrome://newtab' ? '' : currentUrl;
+      const tabSwitched = state.activeTabId !== prevOmniboxTabId;
+      const becameNewTab = currentUrl === 'chrome://newtab' && lastActiveUrl !== 'chrome://newtab';
+      prevOmniboxTabId = state.activeTabId;
       lastActiveUrl = currentUrl;
       lastActiveHost = state.activeHost || '';
-      if (document.activeElement !== urlInput) {
-        urlInput.value = currentUrl === 'chrome://newtab' ? '' : currentUrl;
+      if (tabSwitched || becameNewTab || document.activeElement !== urlInput) {
+        urlInput.value = displayUrl;
         syncOmniboxTextClass();
+        if (tabSwitched && isOmniboxOpen) {
+          isOmniboxOpen = false;
+          window.browserAPI.omniboxClose();
+        }
       }
       omnibox.classList.toggle('has-real-url', Boolean(currentUrl && !currentUrl.startsWith('chrome://')));
 
@@ -3782,6 +4015,46 @@
       extBadge.textContent = String(enabledExtCount);
       extBadge.classList.toggle('show', enabledExtCount > 0);
 
+      // 工具列已釘選擴充功能圖示列（點擊即開浮動彈出小窗，右鍵管理）
+      const pinnedEnabledExts = state.extensions.filter((x) => x.enabled !== false && x.pinned !== false);
+      const toolbarExtKey = JSON.stringify(
+        pinnedEnabledExts.map((x) => ({ k: x.key || x.id, id: x.id, n: x.name, p: Boolean(x.popupUrl), icon: (x.iconDataUrl || '').length }))
+      ) + '|' + (state.activeExtPopupId || '');
+      if (toolbarExtKey !== lastToolbarExtKey) {
+        lastToolbarExtKey = toolbarExtKey;
+        extActionsStrip.innerHTML = '';
+        pinnedEnabledExts.forEach((ext) => {
+          const keyId = ext.key || ext.id;
+          const btn = document.createElement('button');
+          btn.className = 'ext-action-icon-btn' + (state.activeExtPopupId && state.activeExtPopupId === ext.id ? ' panel-active' : '');
+          btn.dataset.extKey = keyId;
+          btn.title = ext.popupUrl
+            ? `${ext.name}（點擊開啟彈出小窗，右鍵選項／管理）`
+            : `${ext.name}（背景執行中，右鍵選項／管理）`;
+          if (ext.iconDataUrl) {
+            const img = document.createElement('img');
+            img.className = 'ext-action-img';
+            img.src = ext.iconDataUrl;
+            img.alt = '';
+            btn.appendChild(img);
+          } else {
+            const mono = document.createElement('span');
+            mono.className = 'ext-action-monogram';
+            mono.textContent = (ext.name || 'E').trim().charAt(0).toUpperCase();
+            btn.appendChild(mono);
+          }
+          btn.addEventListener('click', () => {
+            window.browserAPI.openExtensionPopup(keyId, anchorPos(btn, true));
+          });
+          btn.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            window.browserAPI.openExtensionContextMenu(keyId, anchorPos(btn, true));
+          });
+          extActionsStrip.appendChild(btn);
+        });
+      }
+
       downloadsBtn.classList.toggle('panel-active', state.activePanel === 'downloads');
       dlBadge.textContent = String(state.activeDownloadCount || 0);
       dlBadge.classList.toggle('show', (state.activeDownloadCount || 0) > 0);
@@ -3826,7 +4099,7 @@
         }
       }
 
-      // 4. 書籤列（拖曳書籤期間不重建 DOM，完整支援 Ctrl+Click／中鍵開新分頁）
+      // 4. 書籤列（改用滑順 PointerCapture 拖曳排序與群組合併，徹底告別殘留藍框與 HTML5 拖曳卡頓）
       const bookmarksKey = JSON.stringify(state.bookmarks);
       if (bookmarksKey !== lastBookmarksKey && draggingBookmarkId === null) {
         lastBookmarksKey = bookmarksKey;
@@ -3837,128 +4110,214 @@
           const isFolder = bm.type === 'folder';
           btn.className = 'bookmark-item' + (isFolder ? ' folder-item' : '');
           btn.dataset.bmId = bm.id;
-          btn.draggable = true;
+          btn.dataset.bmFolder = isFolder ? '1' : '0';
+          btn.dataset.bmTitle = bm.title || '';
 
           if (isFolder) {
             const count = state.bookmarks.filter((x) => (x.parentId || '') === bm.id).length;
-            btn.title = `書籤群組：${bm.title}（${count} 個項目；點擊展開，中鍵全開，右鍵改名／管理）`;
+            btn.title = `書籤群組：${bm.title}（${count} 個項目；點擊展開，中鍵全開，拖曳可排序，右鍵管理）`;
             btn.appendChild(createFolderIconNode());
             const span = document.createElement('span');
             span.className = 'bm-title';
             span.textContent = bm.title;
             btn.appendChild(span);
 
-            btn.addEventListener('click', () => window.browserAPI.openBookmarkFolderMenu(bm.id, anchorPos(btn)));
+            btn.addEventListener('click', () => {
+              if (Date.now() < suppressBmClickUntil) return;
+              window.browserAPI.openBookmarkFolderMenu(bm.id, anchorPos(btn));
+            });
             btn.addEventListener('auxclick', (e) => {
               if (e.button === 1) {
                 e.preventDefault();
                 window.browserAPI.openBookmarkFolderAll(bm.id, false);
               }
             });
+            // 支援從外部網頁直接把連結拖進資料夾
             btn.addEventListener('dragover', (e) => {
-              if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
+              if (hasExternalTextDrag(e)) {
                 e.preventDefault();
                 e.stopPropagation();
-                const rect = btn.getBoundingClientRect();
-                const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
-                btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-target-active');
-                if (ratio < 0.28) btn.classList.add('bm-drop-left');
-                else if (ratio > 0.72) btn.classList.add('bm-drop-right');
-                else btn.classList.add('drop-target-active');
-              } else if (hasExternalTextDrag(e)) {
-                e.preventDefault();
-                e.stopPropagation();
-                btn.classList.add('drop-target-active');
+                bookmarksBarEl.classList.remove('drop-target-active');
+                btn.classList.add('drop-merge-active');
               }
             });
-            btn.addEventListener('dragleave', () => btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-target-active'));
+            btn.addEventListener('dragleave', () => btn.classList.remove('drop-merge-active'));
             btn.addEventListener('drop', (e) => {
-              const rect = btn.getBoundingClientRect();
-              const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
-              btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-target-active');
-              if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
-                e.preventDefault();
-                e.stopPropagation();
-                const srcId = draggingBookmarkId;
-                draggingBookmarkId = null;
-                draggingBookmarkIsFolder = false;
-                if (ratio < 0.28) window.browserAPI.reorderBookmark(srcId, bm.id, false);
-                else if (ratio > 0.72) window.browserAPI.reorderBookmark(srcId, bm.id, true);
-                else {
-                  window.browserAPI.moveBookmarkToFolder(srcId, bm.id);
-                  showShellToast(`已移入資料夾「${bm.title}」`);
-                }
-                return;
-              }
+              btn.classList.remove('drop-merge-active');
+              if (!hasExternalTextDrag(e)) return;
               const dropped = extractDroppedQuery(e);
               if (dropped && /^https?:\/\//i.test(dropped)) {
                 e.preventDefault();
                 e.stopPropagation();
+                clearAllDropHighlights();
                 let title = dropped;
                 try { title = new URL(dropped).hostname; } catch {}
                 window.browserAPI.addQuickBookmark({ title, url: dropped, parentId: bm.id });
               }
             });
           } else {
-            btn.title = `${bm.title}\n${bm.url}\n（中鍵／Ctrl+點擊開新分頁；拖到邊緣排序、拖到中央合併資料夾）`;
+            btn.title = `${bm.title}\n${bm.url}\n（中鍵／Ctrl+點擊開新分頁；左右拖曳排序、拖到另一項目中央合併為群組）`;
             btn.appendChild(createFaviconNode(bm.favicon, false));
             const span = document.createElement('span');
             span.className = 'bm-title';
             span.textContent = bm.title;
             btn.appendChild(span);
-            btn.addEventListener('click', (e) => window.browserAPI.go(bm.url, e.ctrlKey || e.metaKey || e.shiftKey));
+            btn.addEventListener('click', (e) => {
+              if (Date.now() < suppressBmClickUntil) return;
+              window.browserAPI.go(bm.url, e.ctrlKey || e.metaKey || e.shiftKey);
+            });
             btn.addEventListener('auxclick', (e) => {
               if (e.button === 1) {
                 e.preventDefault();
                 window.browserAPI.go(bm.url, true);
               }
             });
-            btn.addEventListener('dragover', (e) => {
-              if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
-                e.preventDefault();
-                e.stopPropagation();
-                const rect = btn.getBoundingClientRect();
-                const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
-                btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active');
-                if (draggingBookmarkIsFolder) btn.classList.add(ratio < 0.5 ? 'bm-drop-left' : 'bm-drop-right');
-                else if (ratio < 0.28) btn.classList.add('bm-drop-left');
-                else if (ratio > 0.72) btn.classList.add('bm-drop-right');
-                else btn.classList.add('drop-merge-active');
-              }
-            });
-            btn.addEventListener('dragleave', () => btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active'));
-            btn.addEventListener('drop', (e) => {
-              const rect = btn.getBoundingClientRect();
-              const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
-              btn.classList.remove('bm-drop-left', 'bm-drop-right', 'drop-merge-active');
-              if (draggingBookmarkId && draggingBookmarkId !== bm.id) {
-                e.preventDefault();
-                e.stopPropagation();
-                const srcId = draggingBookmarkId;
-                const srcIsFolder = draggingBookmarkIsFolder;
-                draggingBookmarkId = null;
-                draggingBookmarkIsFolder = false;
-                if (srcIsFolder) window.browserAPI.reorderBookmark(srcId, bm.id, ratio >= 0.5);
-                else if (ratio < 0.28) window.browserAPI.reorderBookmark(srcId, bm.id, false);
-                else if (ratio > 0.72) window.browserAPI.reorderBookmark(srcId, bm.id, true);
-                else window.browserAPI.groupBookmarksIntoFolder(srcId, bm.id);
-              }
-            });
           }
 
-          btn.addEventListener('dragstart', (e) => {
-            draggingBookmarkId = bm.id;
-            draggingBookmarkIsFolder = isFolder;
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', bm.url || bm.title);
+          // PointerCapture 書籤拖曳：同時清楚預覽「直線插入排序」與「外框高亮合併資料夾」
+          btn.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const pointerId = e.pointerId;
+            let dragStarted = false;
+            let pendingAction = null;
+
+            const cleanupBmDrag = (commit) => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('pointercancel', onCancel);
+              window.removeEventListener('keydown', onKey);
+              try { if (btn.hasPointerCapture(pointerId)) btn.releasePointerCapture(pointerId); } catch {}
+              btn.classList.remove('bm-dragging-source');
+              clearAllDropHighlights();
+              const actionToRun = commit ? pendingAction : null;
+              draggingBookmarkId = null;
+              draggingBookmarkIsFolder = false;
+              if (dragStarted) {
+                suppressBmClickUntil = Date.now() + 90;
+              }
+              if (actionToRun) {
+                if (actionToRun.type === 'reorder') {
+                  window.browserAPI.reorderBookmark(bm.id, actionToRun.targetId, actionToRun.after);
+                } else if (actionToRun.type === 'into-folder') {
+                  window.browserAPI.moveBookmarkToFolder(bm.id, actionToRun.targetId);
+                  showShellToast(`已移入資料夾「${actionToRun.targetTitle}」`);
+                } else if (actionToRun.type === 'merge-folder') {
+                  window.browserAPI.groupBookmarksIntoFolder(bm.id, actionToRun.targetId);
+                }
+              } else if (dragStarted && lastShellState) {
+                lastBookmarksKey = '';
+              }
+            };
+
+            const onKey = (ke) => {
+              if (ke.key === 'Escape' && dragStarted) cleanupBmDrag(false);
+            };
+
+            const onMove = (ev) => {
+              if (!dragStarted) {
+                if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+                dragStarted = true;
+                draggingBookmarkId = bm.id;
+                draggingBookmarkIsFolder = isFolder;
+                btn.classList.add('bm-dragging-source');
+                bmDragGhostTitle.textContent = (bm.title || '書籤').slice(0, 22);
+                try { btn.setPointerCapture(pointerId); } catch {}
+              }
+
+              bmDragGhost.style.left = `${Math.min(window.innerWidth - 220, ev.clientX + 12)}px`;
+              bmDragGhost.style.top = `${Math.min(window.innerHeight - 40, ev.clientY + 14)}px`;
+              bmDragGhost.classList.add('show');
+
+              bookmarksList.querySelectorAll('.drop-merge-active').forEach((n) => n.classList.remove('drop-merge-active'));
+              bmDropIndicator.classList.remove('show');
+              pendingAction = null;
+
+              const barRect = bookmarksBarEl.getBoundingClientRect();
+              if (ev.clientY < barRect.top - 52 || ev.clientY > barRect.bottom + 52) {
+                bmDragGhostBadge.textContent = '放開取消移動';
+                return;
+              }
+
+              const visibleItems = Array.from(bookmarksList.querySelectorAll('.bookmark-item:not(.bm-hidden-overflow)'));
+              const barMidY = Math.round(barRect.top + (barRect.height - 22) / 2);
+
+              let hitEl = null;
+              for (const itemEl of visibleItems) {
+                const r = itemEl.getBoundingClientRect();
+                if (ev.clientX >= r.left - 3 && ev.clientX <= r.right + 3) {
+                  hitEl = itemEl;
+                  break;
+                }
+              }
+
+              if (!hitEl) {
+                if (visibleItems.length > 0) {
+                  const firstR = visibleItems[0].getBoundingClientRect();
+                  const lastEl = visibleItems[visibleItems.length - 1];
+                  const lastR = lastEl.getBoundingClientRect();
+                  if (ev.clientX < firstR.left) {
+                    if (visibleItems[0].dataset.bmId !== bm.id) {
+                      pendingAction = { type: 'reorder', targetId: visibleItems[0].dataset.bmId, after: false };
+                    }
+                    bmDropIndicator.style.left = `${Math.max(4, Math.round(firstR.left - 3))}px`;
+                    bmDropIndicator.style.top = `${barMidY}px`;
+                    bmDropIndicator.classList.add('show');
+                    bmDragGhostBadge.textContent = '移至最前';
+                  } else {
+                    if (lastEl.dataset.bmId !== bm.id) {
+                      pendingAction = { type: 'reorder', targetId: null, after: true };
+                    }
+                    bmDropIndicator.style.left = `${Math.round(lastR.right + 2)}px`;
+                    bmDropIndicator.style.top = `${barMidY}px`;
+                    bmDropIndicator.classList.add('show');
+                    bmDragGhostBadge.textContent = '移至最後';
+                  }
+                }
+                return;
+              }
+
+              const targetId = hitEl.dataset.bmId;
+              if (targetId === bm.id) {
+                bmDragGhostBadge.textContent = '原位置';
+                return;
+              }
+
+              const r = hitEl.getBoundingClientRect();
+              const ratio = (ev.clientX - r.left) / Math.max(1, r.width);
+              const targetIsFolder = hitEl.dataset.bmFolder === '1';
+              const targetTitle = hitEl.dataset.bmTitle || '群組';
+              const canDropCenter = targetIsFolder || !isFolder;
+
+              if (canDropCenter && ratio >= 0.34 && ratio <= 0.66) {
+                hitEl.classList.add('drop-merge-active');
+                if (targetIsFolder) {
+                  pendingAction = { type: 'into-folder', targetId, targetTitle };
+                  bmDragGhostBadge.textContent = `移入「${targetTitle.slice(0, 10)}」`;
+                } else {
+                  pendingAction = { type: 'merge-folder', targetId, targetTitle };
+                  bmDragGhostBadge.textContent = '合併為新群組';
+                }
+              } else {
+                const after = ratio >= 0.5;
+                pendingAction = { type: 'reorder', targetId, after };
+                bmDropIndicator.style.left = `${Math.round(after ? r.right + 1 : r.left - 3)}px`;
+                bmDropIndicator.style.top = `${barMidY}px`;
+                bmDropIndicator.classList.add('show');
+                bmDragGhostBadge.textContent = '調整順序';
+              }
+            };
+
+            const onUp = () => cleanupBmDrag(true);
+            const onCancel = () => cleanupBmDrag(false);
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onCancel);
+            window.addEventListener('keydown', onKey);
           });
-          btn.addEventListener('dragend', () => {
-            draggingBookmarkId = null;
-            draggingBookmarkIsFolder = false;
-            bookmarksList.querySelectorAll('.drop-target-active, .drop-merge-active, .bm-drop-left, .bm-drop-right').forEach((n) => {
-              n.classList.remove('drop-target-active', 'drop-merge-active', 'bm-drop-left', 'bm-drop-right');
-            });
-          });
+
           btn.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -4107,9 +4466,26 @@
         } else {
           state.extensions.forEach((ext) => {
             const isEnabled = ext.enabled !== false;
+            const isPinned = ext.pinned !== false;
             const extKeyId = ext.key || ext.id;
             const item = document.createElement('div');
             item.className = 'card-item' + (isEnabled ? '' : ' ext-disabled');
+
+            if (ext.iconDataUrl) {
+              const iconImg = document.createElement('img');
+              iconImg.className = 'ext-card-icon';
+              iconImg.src = ext.iconDataUrl;
+              iconImg.alt = '';
+              item.appendChild(iconImg);
+            } else {
+              const mono = document.createElement('span');
+              mono.className = 'ext-action-monogram';
+              mono.style.width = '22px';
+              mono.style.height = '22px';
+              mono.textContent = (ext.name || 'E').trim().charAt(0).toUpperCase();
+              item.appendChild(mono);
+            }
+
             const meta = document.createElement('div');
             meta.className = 'card-meta';
             const name = document.createElement('div');
@@ -4133,6 +4509,15 @@
             const actions = document.createElement('div');
             actions.className = 'card-actions';
 
+            const pinBtn = document.createElement('button');
+            pinBtn.className = 'pin-icon-btn' + (isPinned ? ' pinned' : '');
+            pinBtn.title = isPinned ? '從工具列取消釘選圖示' : '釘選圖示至上方工具列';
+            pinBtn.innerHTML = ICONS.pin;
+            pinBtn.addEventListener('click', () => {
+              window.browserAPI.setExtensionPinned(extKeyId, !isPinned);
+            });
+            actions.appendChild(pinBtn);
+
             const swLabel = document.createElement('label');
             swLabel.className = 'pill-switch';
             swLabel.title = isEnabled ? '點擊暫時停用此擴充功能' : '點擊重新啟用此擴充功能';
@@ -4152,13 +4537,23 @@
             swLabel.append(swInput, swTrack);
             actions.appendChild(swLabel);
 
-            const openUrl = isEnabled ? (ext.popupUrl || ext.optionsUrl) : '';
-            if (openUrl) {
-              const openBtn = document.createElement('button');
-              openBtn.className = 'action-btn compact';
-              openBtn.textContent = ext.popupUrl ? '開啟' : '選項';
-              openBtn.addEventListener('click', () => window.browserAPI.newTab(openUrl));
-              actions.appendChild(openBtn);
+            if (isEnabled && ext.popupUrl) {
+              const popBtn = document.createElement('button');
+              popBtn.className = 'action-btn compact';
+              popBtn.textContent = '開啟';
+              popBtn.title = '開啟擴充功能浮動彈出小窗';
+              popBtn.addEventListener('click', () => {
+                const tbIcon = extActionsStrip.querySelector(`[data-ext-key="${CSS.escape(extKeyId)}"]`) || extBtn;
+                window.browserAPI.openExtensionPopup(extKeyId, anchorPos(tbIcon, true));
+              });
+              actions.appendChild(popBtn);
+            }
+            if (isEnabled && ext.optionsUrl) {
+              const optBtn = document.createElement('button');
+              optBtn.className = 'action-btn compact';
+              optBtn.textContent = '選項';
+              optBtn.addEventListener('click', () => window.browserAPI.newTab(ext.optionsUrl));
+              actions.appendChild(optBtn);
             }
             const delBtn = document.createElement('button');
             delBtn.className = 'action-btn danger';
